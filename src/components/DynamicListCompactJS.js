@@ -1,5 +1,5 @@
 // This file is part of midnight-docs.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // You may not use this file except in compliance with the License.
@@ -17,11 +17,79 @@ import { useLocation } from '@docusaurus/router';
 
 const releases = [
   {
-    id: 1,
-    version: '2.4.0',
+    version: '3.0.2',
     status: 'LATEST',
+    date: '2026-11-17',
+    summary: 'Patch release in the 1.1 patch: builds the ledger 9 era against the final ledger 9.1.0.2 packages, used by Midnight.js 5.0.1.',
+    details: [
+      'Declares `@midnightntwrk/ledger-v9` `^1.0.2` and `@midnightntwrk/onchain-runtime-v4` `^4.0.2`.',
+      'No source changes; Compact runtime stays at 0.21.0 and the ledger 8 era is unchanged.',
+      'Compact.js 3.0.1, released the same day against release candidates, is superseded; use 3.0.2.',
+    ],
+    artifacts: [
+      { name: 'NPM Package', url: 'https://www.npmjs.com/package/@midnight-ntwrk/compact-js/v/3.0.2' },
+      { name: 'GitHub release', url: 'https://github.com/midnightntwrk/compact-js/releases/tag/compact-js-v3.0.2' },
+    ],
+    link: '/relnotes/compact-js/compact-js-3-0-2',
+  },
+  {
+    version: '3.0.0',
+    status: 'SUPPORTED',
+    date: '2026-11-05',
+    summary: 'Major release for the ledger 9 network upgrade on Mainnet, used by Midnight.js 5.',
+    details: [
+      'Runs contracts on Mainnet after the ledger 9 network upgrade, and on Preview.',
+      'Built against compact-runtime 0.21.0 and on-chain runtime 4.0.0.',
+      'Requires Compact toolchain 0.36.0 for ledger 9 contracts; recompiling changes a deployed contract\'s verifier keys (breaking).',
+      'Adds `/v8` and `/v9` entry points so you pick the ledger era at import.',
+      'Publishes as ESM only (breaking).',
+      'Type surfaces are aware of the ledger era; select the era explicitly (breaking).',
+      'Preprod moved to ledger 9 on 9 November 2026 and uses 3.0.0 too.',
+    ],
+    artifacts: [
+      { name: 'NPM Package', url: 'https://www.npmjs.com/package/@midnight-ntwrk/compact-js/v/3.0.0' },
+      { name: 'GitHub release', url: 'https://github.com/midnightntwrk/compact-js/releases/tag/compact-js-v3.0.0' },
+    ],
+    link: '/relnotes/compact-js/compact-js-3-0-0',
+  },
+  {
+    version: '2.5.3',
+    status: 'SUPPORTED',
+    date: '9 July 2026',
+    summary: 'Maintenance release from the migrated midnight-sdk repository with a CommonJS exports fix.',
+    details: [
+      'Fixed the CommonJS exports configuration of the package.',
+      'Security update: bumped the `tar` dependency to 7.5.16.',
+      'Updated development dependencies and release automation.',
+      'First version published to npm from the migrated `midnightntwrk/midnight-sdk` repository; supersedes the 2.5.1 and 2.5.2 alignment versions.',
+    ],
+    artifacts: [
+      { name: 'NPM Package', url: 'https://www.npmjs.com/package/@midnight-ntwrk/compact-js/v/2.5.3' },
+      { name: 'GitHub release', url: 'https://github.com/midnightntwrk/midnight-sdk/releases/tag/compact-js-v2.5.3' },
+    ],
+    link: '/relnotes/compact-js/compact-js-2-5-3',
+  },
+  {
+    version: '2.5.0',
+    status: 'SUPPORTED',
+    date: '20 March 2026',
+    summary: 'Compatibility and tooling update for Compact.js.',
+    details: [
+      'Adds `--input-ledger-params` support to the `circuit` command in `@midnight-ntwrk/compact-js-command`.',
+      'Defaults to initial ledger parameters when `--input-ledger-params` is not provided.',
+      'Built against `@midnight-ntwrk/compact-runtime` `0.15.0` and requires `compact-compiler` `0.30.0`.',
+      'Contracts must be recompiled against the updated dependencies.'
+    ],
+    artifacts: [
+      { name: 'NPM Package', url: 'https://www.npmjs.com/package/@midnight-ntwrk/compact-js/v/2.5.0' },
+    ],
+    link: '/relnotes/compact-js/compact-js-2-5-0',
+  },
+  {
+    version: '2.4.0',
+    status: 'UNSUPPORTED',
     date: '28 January 2026',
-    summary: 'Summary of Release 2.4.0',
+    summary: 'Initial release of Compact.js used by Midnight.js and Node Toolkit.',
     details: [
       'Provides a Typescript-based execution environment for smart contracts compiled with the Compact language.',
       'Used internally by Midnight.js and the Node Toolkit.',
@@ -33,6 +101,10 @@ const releases = [
   }
 ];
 
+releases.forEach((release, index) => {
+  release.id = index + 1;
+});
+
 // Ensure versions are sorted with the latest at the top
 const sortedVersions = releases
   .map(release => release.version)
@@ -43,8 +115,9 @@ const versions = ['All', ...sortedVersions];
 // Extract unique statuses and keep "All" at the top
 const sortedStatuses = ['All', ...new Set(releases.map(release => release.status))];
 
-// Set latest version as default if releases exist
-const latestVersion = sortedVersions.length > 0 ? sortedVersions[0] : 'All';
+// Open on the release marked LATEST. Without one, open on the highest version.
+const latestRelease = releases.find(release => release.status === 'LATEST');
+const latestVersion = latestRelease?.version ?? (sortedVersions.length > 0 ? sortedVersions[0] : 'All');
 
 // Helper to determine version prefix from pathname
 function getVersionPrefix(pathname) {
@@ -179,6 +252,28 @@ const DynamicListWithDropdownFilters = () => {
 
           {/* Summary */}
           <h4 style={{ marginBottom: '0.5rem', fontWeight: 'bold' }}>Summary</h4>
+          {/* One-line summary. Placeholders such as "Summary of Release 1.0.0" stay hidden. */}
+          {release.summary && !/^Summary of (Release |v)?\d/.test(release.summary) && (
+            <p>
+              {release.summary.split(/(`[^`]+`)/g).map((part, i) =>
+                part.startsWith('`') && part.endsWith('`') ? (
+                  <code
+                    key={i}
+                    style={{
+                      background: 'var(--ifm-code-background)',
+                      color: 'var(--ifm-code-color)',
+                      padding: '0.2rem 0.4rem',
+                      borderRadius: '4px',
+                    }}
+                  >
+                    {part.slice(1, -1)}
+                  </code>
+                ) : (
+                  part
+                )
+              )}
+            </p>
+          )}
           <ul>
             {release.details.map((detail, index) => {
               const parts = detail.split(/(`[^`]+`)/g);

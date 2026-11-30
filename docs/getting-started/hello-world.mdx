@@ -1,81 +1,45 @@
 ---
+SPDX-License-Identifier: Apache-2.0
+copyright: This file is part of Midnight Docs. Copyright (C) Midnight Foundation. Licensed under the Apache License, Version 2.0 (the "License"); You may not use this file except in compliance with the License. You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2.0 Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations under the License.
 title: Create your first Midnight contract
-description: Learn how to create and compile a Hello World smart contract on Midnight's Preprod network.
+description: "Check that your environment is ready for Midnight: write a Hello World Compact contract, compile it, and test it on a local network."
 sidebar_position: 20
 sidebar_label: Hello world
-tags: [compact, smart contract]
 toc_max_heading_level: 2
+keywords: [midnight, hello world, quick start, compact, local network]
+tags: [compact, smart contract, quick start, hello world, getting-started, local network]
 ---
-
-import Tabs from "@theme/Tabs";
-import TabItem from "@theme/TabItem";
-import Step, { StepsProvider } from "@site/src/components/Step/Step";
 
 # Create your first Midnight contract
 
-In this tutorial, you'll write your first Compact smart contract, deploy it to the Preprod test network and write a Hello World message to the blockchain using privacy-preserving logic.
-
-By the end of this tutorial, you'll:
-
-- Create a Compact smart contract with state storage
-- Compile the contract into zero-knowledge circuits
-- Deploy your contract to the Preprod test network
-- Write a Hello World message to the blockchain
+This quick start checks that your environment can compile and test a Compact contract, and shows you what Compact looks like. You write a contract that stores a message, compile it, and run the tests from the [example-hello-world](https://github.com/midnightntwrk/example-hello-world) repository against a local network. You don't need test tokens or a public network.
 
 ## Prerequisites
 
-Before you begin, ensure you have:
-- Completed the [install the toolchain](./installation) guide
-- Node.js v22+
+- The Compact toolchain, version 0.36.1. Follow [Install the toolchain](./installation), then confirm with `compact compile --version`. The [support matrix](../relnotes/support-matrix) lists the versions that each network supports.
+- [Node.js](https://nodejs.org/) 22 or 24. The project's dependencies don't install on Node.js 23.
+- Yarn. Run `corepack enable` once and the project uses the Yarn version it pins.
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/), or another Docker engine with Compose v2, running.
+- Git.
 
-<StepsProvider>
-<Step>
+## Set up the project
 
-## Set up project
-
-Clone the starter repo:
+Clone the repository and install its dependencies:
 
 ```bash
 git clone https://github.com/midnightntwrk/example-hello-world.git
+cd example-hello-world
+yarn install
 ```
 
-Install dependencies:
+Run every later command from the `example-hello-world` directory.
 
-```bash
-npm install
-```
+## Write the contract
 
-Create the required directories:
+Create `contracts/hello-world.compact` with this content:
 
-```bash
-mkdir contracts
-```
-
-The `contracts` folder will contain your Compact smart contract source files.
-
-</Step>
-<Step>
-
-## Create the contract file
-
-Create a new file named `hello-world.compact` in the `contracts` directory:
-
-```bash
-touch contracts/hello-world.compact
-```
-
-Open this file in VS Code:
-```bash
-code .
-```
-
-</Step>
-<Step>
-
-## Create the Compact Smart Contract
-
-```compact
-pragma language_version 0.22;
+```compact title="contracts/hello-world.compact"
+pragma language_version 0.28;
 
 export ledger message: Opaque<"string">;
 
@@ -83,169 +47,106 @@ export circuit storeMessage(newMessage: Opaque<"string">): [] {
   message = disclose(newMessage);
 }
 ```
-- `pragma language_version` specifies which version of Compact your contract uses.
-- `ledger message` creates a state variable named `message` that stores a string value in the on-chain state. On-chain state is public and persistent on the blockchain.
-- `circuit storeMessage` is a Compact circuit (function) that defines the logic to modify on-chain state.
-- `newMessage: Opaque<"string">` is the input parameter. *Circuit parameters are always private by default.* The `disclose()` function marks the private value as safe to store publicly. Without it, trying to assign `newMessage` directly to the ledger returns a compiler error.
 
-</Step>
-
-<Step>
+- `pragma language_version 0.28;` declares the Compact language version. The compiler rejects the file if it doesn't support that version.
+- `export ledger message` declares public, on-chain state: a field named `message` that holds a string.
+- `export circuit storeMessage` declares a circuit, the Compact equivalent of a function that a transaction calls.
+- `newMessage` is private, because circuit arguments are private by default. `disclose()` tells the compiler that you intend to make it public by storing it on the ledger. Without it, compiling fails with `potential witness-value disclosure must be declared but is not`.
 
 ## Compile the contract
 
-Compiling transforms your Compact code into zero-knowledge circuits, generates cryptographic keys, 
-and creates TypeScript APIs and a JavaScript implementation for the contract to be used by DApps. 
-
-Run the compiler from your project root:
+Run the compile script:
 
 ```bash
-npm run compile
+yarn compile
 ```
 
-You should see the following output:
+The script runs `compact compile contracts/hello-world.compact contracts/managed/hello-world`. The compiler turns the contract into a zero-knowledge circuit, generates its proving and verifying keys, and writes the JavaScript and TypeScript that DApp code imports. It reports one circuit:
 
-```
+```text
 Compiling 1 circuits:
   circuit "storeMessage" (k=6, rows=26)
+Overall progress [====================] 1/1
 ```
 
-The compilation process will:
-1. Parse and validate your Compact code.
-2. Generate zero-knowledge circuits from your logic.
-3. Create proving and verifying keys for the circuits.
-4. Generate the TypeScript API and JavaScript implementation for the contract.
+If you run the command from a script or a coding agent, you see only the first line. The files below are the check that counts.
 
-When compilation completes, you'll see a new directory structure:
+The output lands in `contracts/managed/hello-world`:
 
-```
-contracts/
-├── managed/
-|   └── hello-world/
-|        ├── compiler/
-|        ├── contract/
-|        ├── keys/
-|        └── zkir/
-└── hello-world.compact
+```text
+contracts/managed/hello-world/
+├── compiler/   contract-info.json, a description of the contract for other tools
+├── contract/   index.js and index.d.ts, the contract implementation
+├── keys/       storeMessage.prover and storeMessage.verifier
+└── zkir/       storeMessage.zkir and storeMessage.bzkir, the circuit in ZKIR
 ```
 
-Here's what each directory contains:
+## Test the contract on a local network
 
-- **contract/**: The compiled contract artifacts, which includes the JavaScript implementation and type definitions.
-- **keys/**: Cryptographic proving and verifying keys that enable zero-knowledge proofs.
-- **zkir/**: Zero-Knowledge Intermediate Representation—the bridge between Compact and the ZK backend.
-- **compiler/**: Compiler-generated JSON output that other tools can use to understand the contract structure.
+The repository's tests deploy your compiled contract, call `storeMessage` with `Hello World!`, and read the message back from the ledger. They run against a local network in Docker, with a wallet that the network funds when it starts.
 
-</Step>
+1. Start the local network:
 
-<Step>
+   ```bash
+   yarn env:up
+   ```
 
-## Deploy Contract to Preprod
-Now that your contract is compiled, it needs to be deployed to the blockchain so that you can interact with it.
+   This starts a Midnight node, an indexer, and a proof server, and returns once all three are healthy.
 
-Be sure the Docker engine is running and in a *separate terminal* start the proof server from the project root:
-```bash
-npm run start-proof-server
-```
+2. Wait for the wallet's DUST to become spendable:
 
-Leave the proof server running for the following steps.
+   ```bash
+   yarn wait:dust
+   ```
 
-To deploy the contract, you'll need a wallet. The deploy script will help you create a new wallet. 
+   A fresh network needs a few seconds before the wallet can pay fees. The script prints `DUST ready` and exits.
 
-:::note
-Be sure to save the seed phrase as you'll need it in the following steps.
-:::
+3. Run the tests:
 
-Run the deployment script:
-```bash
-npm run deploy
-```
+   ```bash
+   yarn test:local
+   ```
 
-</Step>
+   The run ends with both tests passing:
 
-<Step>
+   ```text
+   [11:53:49.163] INFO (63955): Wallet sync complete after 23 emissions
+   [11:53:49.174] INFO (63955): Providers initialized on 'local'. Ready to test!
+   [11:53:49.177] INFO (63955): Creating private state...
+   [11:54:09.014] INFO (63955): Setting the contract address...
+   [11:54:09.014] INFO (63955): Contract deployed at: 2e5b69411fcabd3e803fd2971fdae2ffe4482e7f3d0174d50b8a4f0f3abb29fb
+    ✓ src/test/hw.test.ts (2 tests) 37897ms
+        ✓ Deploys the contract  19846ms
+        ✓ Stores Hello World!  17347ms
 
-### Deployment Failed!
+    Test Files  1 passed (1)
+         Tests  2 passed (2)
+   ```
 
-You should have noticed a failure in deploying your contract:
-```
-(FiberFailure) Wallet.Transacting: Not enough Dust generated to pay the fee
-```
+   Your contract address and timings differ. If both tests pass, your environment is ready.
 
-This is because the Midnight network requires DUST to pay for your transactions. DUST is generated by the NIGHT you received from the faucet, but it takes time to generate. The more NIGHT you have, the faster DUST generates. Enough tricks, let's deploy and interact with your Compact contract.
+4. Stop the local network:
 
-Run the deployment script again, this time choosing option 2 'Restore from seed'. Be sure to paste the seed from your previously created wallet:
-```bash
-npm run deploy
-``` 
+   ```bash
+   yarn env:down
+   ```
 
-When deployment completes, you'll see output similar to the following:
-```shell
-✅ Contract deployed successfully!
+## Troubleshooting
 
-Contract Address: 0x1234567890abcdef...
-
-Saved to deployment.json
-```
-</Step>
-
-<Step>
-
-## Contract interaction
-
-Now that the contract has been successfully deployed, let's interact with it:
-```bash
-npm run cli
-```
-
-Enter your wallet seed when prompted and wait to connect to the Preprod network.
-
-Choose option [2] to verify the current message is an "(empty)" string:
-```
-  [1] Store a message
-  [2] Read current message
-  [3] Exit
-```
-
-Then choose option 1 and enter "Hello World!" when prompted. You should then see a successful storage of your message:
-```
- ✅ Message stored!
-  Transaction: 0007f15ce66f14b01ff7d5c2b4fbf4a40f65630cd7950785a81832b11103c5a0f1
-  Block: 402893
-```
-
-Now choose option [2] again, this time returning your "Hello World!" message:
-```
-  Reading message from blockchain...
-  Current message: "Hello World!"
-```
-
-Hello World! You are now ready to explore [Tutorials](../category/tutorials) for more detailed instructions on building DApps on Midnight!
-
-</Step>
-</StepsProvider>
-
-## Troubleshoot
-
-This section covers common issues that you might encounter during compilation and their solutions.
-
-### Compiler not found
-
-If the `compact compile` command isn't recognized, verify your installation:
-
-1. Check if the Compact devtools are installed: `which compact` or `compact --version`.
-2. If step 1 succeeds, verify the compiler toolchain is installed: `compact compile --version`.
-3. For details on installing the Compact toolchain, refer to the [install the toolchain](./installation) guide.
-
-### Compilation errors
-
-If you see syntax or type errors:
-
-- Verify your `pragma language_version` matches your compiler version.
-- Check that all required imports are present.
-- Ensure the `disclose` operator is used where required.
-- Review the error message for specific line numbers and issues.
+| Symptom | Fix |
+|---|---|
+| `language version X.Y.Z mismatch` (X.Y.Z is your compiler's language version, for example `0.22.0`) | Your compiler doesn't support the contract's language version. Install toolchain 0.36.1 with `compact update 0.36.1`. |
+| `Cannot find module './managed/hello-world/contract/index.js'` | The contract isn't compiled. Run `yarn compile` before the tests. |
+| `Cannot connect to the Docker daemon` | Docker isn't running. Start Docker Desktop, wait for the engine to come up, then rerun `yarn env:up`. |
+| `yarn env:up` fails with `container ...-indexer-1 exited (1)` on the first start | The indexer started before the node produced its first block. Run `yarn env:up` again. |
+| `Wallet.InsufficientFunds` during the tests | The tests ran before the wallet's DUST was spendable. Run `yarn wait:dust`, then rerun `yarn test:local`. |
+| `RPC-CORE: subscribeRuntimeVersion(): RuntimeVersion:: disconnected ... 1000:: Normal Closure` | Not an error. A connection closes normally during wallet setup, and the run continues. |
 
 ## Next steps
 
-Explore the [Tutorials](../category/tutorials) for detailed explanations on building Midnight DApps. For less detailed walkthroughs of DApps that provide additional content see [Examples](../category/examples).
+- [Make your contract private](../guides/build-a-private-smart-contract): this contract stores its message in public. Keep a contract's inputs off the ledger with witnesses and commitments.
+- [Tutorials](../tutorials): work through complete contracts and DApps step by step.
+- [Deploying and operating a contract](../guides/deploy-and-operate): write the TypeScript that deploys and calls a contract.
+- [Networks and environments](../guides/networks-and-environments): move from the local network to Preprod.
+- [Compact language reference](../compact/reference/compact-reference): the full language.
+- [Examples](../examples): complete DApps to read and run.

@@ -1,0 +1,196 @@
+---
+title: Decode 1010 transaction rejection errors
+description: Decode the inner u8 in Substrate code 1010 "Invalid Transaction" responses to identify the underlying Midnight ledger error variant.
+sidebar_label: Decode 1010 errors
+sidebar_position: 30
+tags: [troubleshooting, errors, transactions, rpc]
+slug: /how-to/decode-1010-transaction-rejection-errors
+---
+
+import Step, { StepsProvider } from "@site/src/components/Step/Step";
+import TabItem from "@theme/TabItem";
+import Tabs from "@theme/Tabs";
+
+# Decode 1010 transaction rejection errors
+
+Resolve `1010 Invalid Transaction` responses by decoding the inner `Custom error: N` value into a Midnight ledger error variant.
+
+## Understand the cause of the error
+
+When you submit a transaction to a Midnight node, the JSON-RPC layer may reject it with code `1010`:
+
+```json
+{
+  "code": 1010,
+  "message": "Invalid Transaction",
+  "data": "Custom error: 155"
+}
+```
+
+Code `1010` itself is a [Substrate](https://github.com/paritytech/polkadot-sdk/tree/master/substrate) envelope, not a Midnight-specific error. It signals that the node's transaction pool rejected the extrinsic. The actionable signal is the `N` in `Custom error: N`, which is a `u8` (0–255) corresponding to a `LedgerApiError` variant defined by the Midnight node.
+
+:::info Two layers, one error
+The `1010` is inherited from Substrate. The inner `u8` is Midnight's. To diagnose the problem, you must decode the `u8`.
+:::
+
+## Extract the inner u8
+
+The inner `u8` is embedded in the `data` field of the RPC error response. Use the steps below to extract it from common client environments.
+
+<StepsProvider>
+
+<Step>
+
+### Capture the full RPC response
+
+Capture the complete error response, not just the message string. Many wallet libraries and CLI wrappers truncate the `data` field by default.
+
+<Tabs>
+<TabItem value="js" label="JavaScript">
+
+```javascript
+try {
+  await wallet.submitTransaction(tx);
+} catch (err) {
+  console.error(String(err));
+}
+```
+
+`wallet` is a `WalletFacade` and `tx` is the finalized transaction. `String(err)` prints the whole error chain, which ends with the node's response, for example `RpcError: 1010: Invalid Transaction: Custom error: 155`. `err.message` holds only the outer `Transaction submission error`, and `JSON.stringify(err)` drops the node's text. For the list of wrappers between your code and the node, see [Transaction submission errors](../nodes/error-codes.mdx#transaction-submission-errors).
+
+</TabItem>
+<TabItem value="curl" label="cURL">
+
+```bash
+curl -H "Content-Type: application/json" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"author_submitExtrinsic","params":["0x..."]}' \
+  http://localhost:9944
+```
+
+</TabItem>
+</Tabs>
+
+</Step>
+
+<Step>
+
+### Read the trailing integer in the data field
+
+The `data` field ends with `Custom error: N` where `N` is the variant code:
+
+```text
+"data": "Custom error: 155"
+```
+
+In this example, `N` is `155`.
+
+</Step>
+
+<Step>
+
+### Look up the variant
+
+Find the `u8` in the [error tables](../nodes/error-codes.mdx#error-tables-by-code-range) on the Node error codes page. The tables group the codes by range, and each row gives the variant name, a description, and a fix.
+
+</Step>
+
+</StepsProvider>
+
+:::caution Variant codes change between releases
+The Midnight node defines the variant numbering, which may change across releases. The error tables list the codes for node version 1.0.x. After the [ledger 9 network upgrade](../relnotes/ledger-9.mdx), Mainnet runs node 2.1.x, which retires seven codes and adds 42. Preview and Preprod run node 2.1.x too. For every public network, check [Node 2.1.x codes on Mainnet](../nodes/error-codes.mdx#node-21x-codes-on-mainnet) first. A transaction built in the ledger 8 format doesn't decode on ledger 9, so rebuild it with Midnight.js 5.0.0 and Wallet SDK 2.0.0. Always cross-reference the variant against the [release notes](../relnotes/node.mdx) for the node version your network is running.
+:::
+
+## Common causes and fixes
+
+The following variants are common causes of `1010` errors. Where node 2.1.x on Mainnet, Preview, and Preprod uses different codes, the entry gives both.
+
+<details>
+<summary><strong>168 FeeCalculation (231 and 232 on Mainnet) / 155 FeeCalculationError</strong>: fee calculation failed for the submitted transaction</summary>
+
+The ledger can't calculate a fee in two cases:
+
+- One cost dimension of the transaction is above its block limit. On Mainnet, Preview, and Preprod, node 2.1.x returns `232` for this case.
+- Validating the transaction and applying its guaranteed part would take longer than the ledger allows for a transaction of that size. On Mainnet, Preview, and Preprod, node 2.1.x returns `231` for this case.
+
+Node 1.0.x, which every network ran before ledger 9, returns `168` for both cases. Both node versions can also return `155`.
+
+Split the work across smaller transactions. An underpaid fee doesn't cause these codes. The node rejects a transaction that pays less than its fee with `138 BalanceCheckOverspend`.
+
+On Mainnet, ledger 9 adds a fee floor, the `min_block_price` ledger parameter, from the first block after the upgrade. Fees rise slightly, so update your fee estimation to respect the floor.
+
+</details>
+
+<details>
+<summary><strong>154 BlockLimitExceededError</strong>: the transaction would exceed the block resource limits</summary>
+
+Reduce the number of intents, calls, or similar in the transaction. For batched operations, split the work across multiple transactions.
+
+</details>
+
+<details>
+<summary><strong>108 ReplayCounterMismatch / 193 ReplayProtectionViolation (242 to 244 on Mainnet)</strong>: replay protection rejected the transaction</summary>
+
+`108` means that the counter in a contract maintenance update doesn't match the contract's current maintenance counter. Read the contract's current state and rebuild the update. `193` means that the ledger has already applied the same intent, so don't resubmit a transaction that might already be in a block. Node 1.0.x rejects a transaction that arrives after its TTL, or with a TTL too far in the future, with `182 TransactionApplicationError`.
+
+On Mainnet, Preview, and Preprod, node 2.1.x doesn't return `193` or `182`. It reports each case with its own code instead:
+
+- `228` or `242`: the intent's TTL has passed.
+- `229` or `243`: the intent's TTL is too far in the future.
+- `230` or `244`: the ledger has already applied the intent.
+
+</details>
+
+<details>
+<summary><strong>115 InvalidProof</strong>: a zero-knowledge proof failed verification</summary>
+
+Confirm that the proof server is running a version compatible with the node and SDK. On Mainnet, Preview, and Preprod, which run ledger 9, use proof server 9.0.2. See [Connecting a DApp to a local proof server](../guides/local-proving.mdx#connecting-a-dapp-to-a-local-proof-server) and the [release compatibility matrix](../relnotes/support-matrix.mdx).
+
+</details>
+
+<details>
+<summary><strong>166 InvalidNetworkId</strong>: the transaction was constructed for a different network</summary>
+
+Verify that the SDK and wallet are configured for the same network ID as the node you are submitting to. For example, a `preprod` node rejects a transaction built with the network ID `preview`.
+
+</details>
+
+<details>
+<summary><strong>126 Unbalanced / 138 BalanceCheckOverspend</strong>: the transaction's inputs and outputs do not balance</summary>
+
+The wallet attempted to spend more than the available coin set permits, or change outputs were miscalculated. Re-sync the wallet and rebuild the transaction.
+
+</details>
+
+## When 1010 has no inner u8
+
+If the response contains `code: 1010` but no `Custom error: N` substring, a Substrate check rejected the transaction rather than the Midnight ledger. Midnight transactions reach the node as the unsigned `send_mn_transaction` call, which the node checks in `validate_unsigned`. There is no signer, nonce, or mortal era to get wrong. The case you are likely to see is a transaction that is too heavy for one block:
+
+```text
+1010: Invalid Transaction: Transaction would exhaust the block limits
+```
+
+Substrate's weight check returns this when the transaction passes the ledger's checks but needs more of a block than the node allows for a single transaction. The usual cause is a contract deploy with many exported circuits, because the deploy carries one verifier key per circuit. Deploy the contract with the circuits that fit, then add the remaining verifier keys with signed maintenance updates. The [batched deploy runbook](https://github.com/midnightntwrk/servicedesk/blob/main/runbooks/contract-batched-deploy-runbook/contract-batched-deploy-runbook.md) walks through this.
+
+This rejection is not in the [error tables](../nodes/error-codes.mdx#error-tables-by-code-range) because it never reaches the ledger.
+
+Sometimes there is no `1010` at all, only `TransactionInvalidError: Transaction is invalid and was rejected by the node`. In that case the node accepted the transaction into its pool and then dropped it later, for example while building a block. See [Submission error messages](../nodes/error-codes.mdx#submission-error-messages).
+
+## Verify the fix
+
+After identifying and addressing the variant, resubmit the transaction and confirm that the node accepts it:
+
+```bash
+# Re-submit and observe the response
+curl -H "Content-Type: application/json" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"author_submitExtrinsic","params":["0x..."]}' \
+  http://localhost:9944
+```
+
+A successful submission returns a transaction hash rather than an error envelope.
+
+## Get help
+
+If you cannot identify the variant or the rejection persists after applying the fixes above:
+
+- **Confirm the node version**: Variant numbering changes across releases. Check the [node release notes](../relnotes/node.mdx) for the version your network is running.
+- **Check the compatibility matrix**: Verify the proof server, runtime, and SDK match the supported set in the [release compatibility matrix](../relnotes/support-matrix.mdx).

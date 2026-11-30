@@ -1,5 +1,5 @@
 // This file is part of midnight-docs.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // You may not use this file except in compliance with the License.
@@ -17,9 +17,213 @@ import { useLocation } from '@docusaurus/router';
 
 const releases = [
   {
-    id: 1,
-    version: '3.0.0',
+    version: '5.0.3',
     status: 'LATEST',
+    date: '2026-11-24',
+    summary: 'Patch release for the ledger 9 stack: the proof provider also retries 429 responses, honors Retry-After, and refuses redirects, and a scoped call segment collision is fixed.',
+    details: [
+      'The HTTP proof provider also retries 429 responses, honors `Retry-After`, and refuses proof server redirects; a redirect now fails with `ProofServerError`',
+      'Scoped contract calls move colliding segment identifiers before merging',
+      'Contract calls refuse an unknown ledger era instead of treating it as the current era',
+      'The repository end-to-end test stacks move to node 2.1.101 and indexer 4.4.101',
+      'Dependency refresh; the ledger 9 pins stay at the 5.0.1 set (ledger-v9 1.0.2, onchain-runtime-v4 4.0.2, Compact.js 3.0.2, proof server 9.0.2)',
+      'No API change, no recompile, and no contract changes; set the final proof server URL if yours redirects',
+    ],
+    artifacts: [
+      { name: 'GitHub release', url: 'https://github.com/midnightntwrk/midnight-js/releases/tag/v5.0.3' },
+      { name: 'NPM Package', url: 'https://www.npmjs.com/package/@midnightntwrk/midnight-js/v/5.0.3' },
+    ],
+    link: '/relnotes/midnight-js/midnight-js-5-0-3',
+  },
+  {
+    version: '5.0.2',
+    status: 'SUPPORTED',
+    date: '2026-11-19',
+    summary: 'Maintenance patch with no API or runtime change: the packages move to npm under the @midnightntwrk scope, dependencies refresh, and releases carry test evidence.',
+    details: [
+      'Publishes to npm through OIDC trusted publishing under the `@midnightntwrk` scope; the `@midnight-ntwrk` GitHub Packages alias no longer receives new versions',
+      'Dependency refresh from the green Dependabot PRs; the ledger 9 pins stay at the 5.0.1 set (ledger-v9 1.0.2, onchain-runtime-v4 4.0.2, Compact.js 3.0.2, proof server 9.0.2)',
+      'Each GitHub release now attaches its test evidence and the sha512 integrity list for the published packages',
+      'Adds the in-repo release notes for v5.0.1 and an API documentation update',
+      'No API change, no recompile, and no contract changes',
+    ],
+    artifacts: [
+      { name: 'GitHub release', url: 'https://github.com/midnightntwrk/midnight-js/releases/tag/v5.0.2' },
+      { name: 'NPM Package', url: 'https://www.npmjs.com/package/@midnightntwrk/midnight-js/v/5.0.2' },
+    ],
+    link: '/relnotes/midnight-js/midnight-js-5-0-2',
+  },
+  {
+    version: '5.0.1',
+    status: 'SUPPORTED',
+    date: '2026-11-17',
+    summary: 'Patch release in the 1.1 patch: moves the ledger 9 stack to ledger 9.1.0.2 and fixes rejected contract calls, with no API change and no recompile.',
+    details: [
+      'Pins `@midnightntwrk/ledger-v9` 1.0.2, `@midnightntwrk/onchain-runtime-v4` 4.0.2, and Compact.js 3.0.2',
+      'Fixes contract calls that spend a held shielded coin and write the change back, which failed with `Custom error: 104`',
+      'Fixes contract calls whose fee is paid with a single DUST spend, which could fail with `OutsideTimeToDismiss`',
+      'Clients can load a contract\'s state again after a map write',
+      'testkit-js moves to wallet SDK 2.0.1, `@midnightntwrk/zkir-v3` 3.2.1, and proof server 9.0.2',
+      'Compact runtime stays at 0.21.0; contracts compiled with Compact toolchain 0.36.0 or 0.36.1 work unchanged',
+    ],
+    artifacts: [
+      { name: 'GitHub release', url: 'https://github.com/midnightntwrk/midnight-js/releases/tag/v5.0.1' },
+      { name: 'NPM Package', url: 'https://www.npmjs.com/package/@midnight-ntwrk/midnight-js/v/5.0.1' },
+    ],
+    link: '/relnotes/midnight-js/midnight-js-5-0-1',
+  },
+  {
+    version: '5.0.0',
+    status: 'UNSUPPORTED',
+    date: '2026-11-06',
+    summary: 'Major release for the ledger 9 network upgrade on Mainnet. Works across both ledger eras, with breaking provider and contract state changes.',
+    details: [
+      'Deploys, finds, calls, and maintains contracts of both ledger eras; pre-upgrade contracts keep their ledger 8 artifacts',
+      'Packages are ESM only and need Node.js 22.12 or later (breaking)',
+      'Requires `providers.config` with `networkId` and `ttlSeconds`; `setNetworkId()` is removed (breaking)',
+      'Transactions and on-chain state are era-tagged handles and serialized records (breaking)',
+      'ZK artifacts are checked against their contract manifest by default (breaking)',
+      'Adds contract-to-contract calls, contract events, predefined network endpoints, and DApp Connector providers',
+      'Every error has a stable `code` and `category`',
+      'Needs indexer 4.4.101, proof server 9.0.0, Compact.js 3.0.0, and wallet SDK 2.0.0',
+      'Accepts artifacts for Compact runtime 0.16 (toolchain 0.31.x) and 0.21 (toolchain 0.36.0) only',
+      'Mainnet, Preview, and Preprod need 5.0.0',
+    ],
+    artifacts: [
+      { name: 'GitHub release', url: 'https://github.com/midnightntwrk/midnight-js/releases/tag/v5.0.0' },
+      { name: 'NPM Package', url: 'https://www.npmjs.com/package/@midnight-ntwrk/midnight-js/v/5.0.0' },
+    ],
+    link: '/relnotes/midnight-js/midnight-js-5-0-0',
+  },
+  {
+    version: '4.1.1',
+    status: 'SUPPORTED',
+    date: '2 June 2026',
+    summary: 'Breaking error handling changes, security hardening, qanet support',
+    details: [
+      'Renamed `IndexerFormattedError.cause` to `.errors` for ES2022 compatibility (breaking)',
+      'Applied full password policy to signing key and private state export operations',
+      'Emitted contract state for `blockHeight`/`blockHash` configurations',
+      'Hardened error handling in `indexer-public-data-provider`',
+      'Added signing key validation on import',
+      'Warned on plain HTTP/WS for non-loopback provider URLs',
+      'Added qanet support via NIGHT/DUST faucet flow in `testkit-js`',
+    ],
+    artifacts: [
+      { name: 'NPM Package', url: 'https://www.npmjs.com/search?q=midnight-ntwrk' },
+    ],
+    link: '/relnotes/midnight-js/midnight-js-4-1-1',
+  },
+  {
+    version: '4.1.0',
+    status: 'SUPPORTED',
+    date: '20 May 2026',
+    summary: 'Async Web Crypto storage encryption, midnight-js-protocol package, React Native support, security fixes',
+    details: [
+      'Migrated `StorageEncryption` to the async Web Crypto API with a `StorageEncryption.create()` factory (breaking)',
+      'Added `@midnight-ntwrk/midnight-js-protocol` for version-agnostic protocol imports; direct imports are blocked by ESLint (breaking)',
+      'Added a `CryptoBackend` abstraction with a Noble fallback and an injectable `levelFactory` for React Native',
+      'Added `DAppConnectorWalletAdapter` to `testkit-js` for wallet-delegated proving in tests',
+      'Replaced the SHA-256 password verifier with PBKDF2 and blocked path traversal in the ZK config providers',
+      'Routed shielded coins from fallible-segment circuit operations to the correct Zswap offer',
+    ],
+    artifacts: [
+      { name: 'NPM Package', url: 'https://www.npmjs.com/search?q=midnight-ntwrk' },
+    ],
+    link: '/relnotes/midnight-js/midnight-js-4-1-0',
+  },
+  {
+    version: '4.0.4',
+    status: 'SUPPORTED',
+    date: '1 April 2026',
+    summary: 'Barrel package, DApp Connector proof provider, per-recipient encryption key resolution',
+    details: [
+      'Introduced `@midnight-ntwrk/midnight-js` barrel package',
+      'Added `@midnight-ntwrk/midnight-js-dapp-connector-proof-provider`',
+      'Per-recipient encryption key resolution for `zswapStateToOffer`',
+      'Browser fallback for `timingSafeEqual` in non-Node runtimes',
+      'Exposed `additionalCoinEncPublicKeyMappings` in high-level APIs',
+    ],
+    artifacts: [
+      { name: 'NPM Package', url: 'https://www.npmjs.com/search?q=midnight-ntwrk' },
+    ],
+    link: '/relnotes/midnight-js/midnight-js-4-0-4',
+  },
+  {
+    version: '4.0.3',
+    status: 'SUPPORTED',
+    date: '27 March 2026',
+    summary: 'New barrel and wallet-proving packages; publish incomplete, superseded by 4.0.4',
+    details: [
+      'Added the `@midnight-ntwrk/midnight-js` barrel package',
+      'Added `@midnight-ntwrk/midnight-js-dapp-connector-proof-provider` for wallet-delegated proving',
+      'Fixed 15 `testkit-js` bugs across assertions, error propagation, and environment variables',
+      'Made `waitForFunds` always return a `bigint` and fixed `BigInt` JSON precision loss',
+      'Added tests that reproduce the `sendUnshielded` failure reported in issue 720',
+      'Consolidated development dependency updates and refreshed API documentation',
+      'Publish did not complete: install 4.0.4 or later, which includes every change listed here',
+    ],
+    artifacts: [
+      { name: 'NPM Package', url: 'https://www.npmjs.com/search?q=midnight-ntwrk' },
+    ],
+    link: '/relnotes/midnight-js/midnight-js-4-0-3',
+  },
+  {
+    version: '4.0.2',
+    status: 'SUPPORTED',
+    date: '24 March 2026',
+    summary: 'Summary of Release 4.0.2',
+    details: [
+      'Added custom header support in `httpClientProvingProvider`',
+      'Introduced `isEffectContractError` type guard',
+      'Reverted v4.0.1 `addCalls` migration in `createUnprovenLedgerCallTx`',
+      'Fixed Merkle tree rehash handling before spend validation',
+      'Improved fallible transaction error reporting and propagation',
+    ],
+    artifacts: [
+      { name: 'NPM Package', url: 'https://www.npmjs.com/search?q=midnight-ntwrk' },
+    ],
+    link: '/relnotes/midnight-js/midnight-js-4-0-2',
+  },
+  {
+    version: '4.0.1',
+    status: 'SUPPORTED',
+    date: '20 March 2026',
+    summary: 'Summary of Release 4.0.1',
+    details: [
+      'Migrated to ledger v8 and provable-circuit naming',
+      'Extended `queryZSwapAndContractState` with `LedgerParameters`',
+      'Required `ledgerParameters` in `CallOptionsProviderDataDependencies`',
+      'Refactored internal call transaction construction for v4',
+      'Added `createProofProvider` helper factory',
+      'Improved binary query-context handling in unproven call flows',
+    ],
+    artifacts: [
+      { name: 'NPM Package', url: 'https://www.npmjs.com/search?q=midnight-ntwrk' },
+    ],
+    link: '/relnotes/midnight-js/midnight-js-4-0-1',
+  },
+  {
+    version: '3.2.0',
+    status: 'UNSUPPORTED',
+    date: '5 March 2026',
+    summary: 'Summary of Release 3.2.0',
+    details: [
+      'Security hardening for private state encryption',
+      '`accountId` required for scoped storage isolation',
+      'Export/import APIs for signing keys and private states',
+      'Password rotation APIs for private state and signing keys',
+      'Enhanced testkit environment support for preview and preprod',
+      'Runtime and tooling fixes across storage and transaction handling',
+    ],
+    artifacts: [
+      { name: 'NPM Package', url: 'https://www.npmjs.com/search?q=midnight-ntwrk' },
+    ],
+    link: '/relnotes/midnight-js/midnight-js-3-2-0',
+  },
+  {
+    version: '3.0.0',
+    status: 'UNSUPPORTED',
     date: '17 December 2025',
     summary: 'Summary of Release 3.0.0',
     details: [
@@ -41,7 +245,6 @@ const releases = [
     link: '/relnotes/midnight-js/midnight-js-3-0-0',
   },
   {
-    id: 2,
     version: '2.1.0',
     status: 'UNSUPPORTED',
     date: '1 October 2025',
@@ -64,7 +267,6 @@ const releases = [
     link: '/relnotes/midnight-js/midnight-js-2-1-0',
   },
   {
-    id: 3,
     version: '2.0.2',
     status: 'UNSUPPORTED',
     date: '11 June 2025',
@@ -79,7 +281,6 @@ const releases = [
     link: '/relnotes/midnight-js/midnight-js-2-0-2',
   },
   {
-    id: 4,
     version: '2.0.1',
     status: 'UNSUPPORTED',
     date: '30 May 2025',
@@ -94,7 +295,6 @@ const releases = [
     link: '/relnotes/midnight-js/midnight-js-2-0-1',
   },
   {
-    id: 5,
     version: '2.0.0',
     status: 'UNSUPPORTED',
     date: '12 May 2025',
@@ -131,7 +331,6 @@ const releases = [
     link: '/relnotes/midnight-js/midnight-js-2-0-0',
   },
   {
-    id: 6,
     version: '1.0.0',
     status: 'DEPRECATED',
     date: '2 April 2025',
@@ -150,7 +349,6 @@ const releases = [
     link: '/relnotes/midnight-js/midnight-js-1-0-0',
   },
   {
-    id: 7,
     version: '0.2.5',
     status: 'DEPRECATED',
     date: '3 February 2025',
@@ -169,6 +367,10 @@ const releases = [
   }
 ];
 
+releases.forEach((release, index) => {
+  release.id = index + 1;
+});
+
 // Ensure versions are sorted with the latest at the top
 const sortedVersions = releases
   .map(release => release.version)
@@ -179,8 +381,9 @@ const versions = ['All', ...sortedVersions];
 // Extract unique statuses and keep "All" at the top
 const sortedStatuses = ['All', ...new Set(releases.map(release => release.status))];
 
-// Set latest version as default if releases exist
-const latestVersion = sortedVersions.length > 0 ? sortedVersions[0] : 'All';
+// Open on the release marked LATEST. Without one, open on the highest version.
+const latestRelease = releases.find(release => release.status === 'LATEST');
+const latestVersion = latestRelease?.version ?? (sortedVersions.length > 0 ? sortedVersions[0] : 'All');
 
 // Helper to determine version prefix from pathname
 function getVersionPrefix(pathname) {
@@ -315,6 +518,28 @@ const DynamicListWithDropdownFilters = () => {
 
           {/* Summary */}
           <h4 style={{ marginBottom: '0.5rem', fontWeight: 'bold' }}>Summary</h4>
+          {/* One-line summary. Placeholders such as "Summary of Release 1.0.0" stay hidden. */}
+          {release.summary && !/^Summary of (Release |v)?\d/.test(release.summary) && (
+            <p>
+              {release.summary.split(/(`[^`]+`)/g).map((part, i) =>
+                part.startsWith('`') && part.endsWith('`') ? (
+                  <code
+                    key={i}
+                    style={{
+                      background: 'var(--ifm-code-background)',
+                      color: 'var(--ifm-code-color)',
+                      padding: '0.2rem 0.4rem',
+                      borderRadius: '4px',
+                    }}
+                  >
+                    {part.slice(1, -1)}
+                  </code>
+                ) : (
+                  part
+                )
+              )}
+            </p>
+          )}
           <ul>
             {release.details.map((detail, index) => {
               const parts = detail.split(/(`[^`]+`)/g);

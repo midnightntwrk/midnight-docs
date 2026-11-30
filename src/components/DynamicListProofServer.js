@@ -1,5 +1,5 @@
 // This file is part of midnight-docs.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // You may not use this file except in compliance with the License.
@@ -17,7 +17,6 @@ import { useLocation } from '@docusaurus/router';
 
 const releases = [
   {
-    id: 1,
     version: '4.0.0',
     status: 'UNSUPPORTED',
     date: '12 May 2025',
@@ -36,7 +35,6 @@ const releases = [
     link: '/relnotes/proof-server/proof-server-4-0-0',
   },
   {
-    id: 2,
     version: '3.0.7',
     status: 'DEPRECATED',
     date: '5 March 2025',
@@ -51,7 +49,6 @@ const releases = [
     link: '/relnotes/proof-server/proof-server-3-0-7',
   },
   {
-    id: 3,
     version: '3.0.6',
     status: 'DEPRECATED',
     date: '22 January 2025',
@@ -84,6 +81,10 @@ const releases = [
   }
 ];
 
+releases.forEach((release, index) => {
+  release.id = index + 1;
+});
+
 // Sort versions from latest to oldest
 const sortedVersions = releases
   .map(release => release.version)
@@ -94,8 +95,9 @@ const versions = ['All', ...sortedVersions];
 // Extract unique statuses and keep "All" at the top
 const sortedStatuses = ['All', ...new Set(releases.map(release => release.status))];
 
-// Set latest version as default if releases exist
-const latestVersion = sortedVersions.length > 0 ? sortedVersions[0] : 'All';
+// Open on the release marked LATEST. Without one, open on the highest version.
+const latestRelease = releases.find(release => release.status === 'LATEST');
+const latestVersion = latestRelease?.version ?? (sortedVersions.length > 0 ? sortedVersions[0] : 'All');
 
 // Helper to determine version prefix from pathname
 function getVersionPrefix(pathname) {
@@ -230,6 +232,28 @@ const DynamicListWithDropdownFilters = () => {
 
           {/* Summary */}
           <h4 style={{ marginBottom: '0.5rem', fontWeight: 'bold' }}>Summary</h4>
+          {/* One-line summary. Placeholders such as "Summary of Release 1.0.0" stay hidden. */}
+          {release.summary && !/^Summary of (Release |v)?\d/.test(release.summary) && (
+            <p>
+              {release.summary.split(/(`[^`]+`)/g).map((part, i) =>
+                part.startsWith('`') && part.endsWith('`') ? (
+                  <code
+                    key={i}
+                    style={{
+                      background: 'var(--ifm-code-background)',
+                      color: 'var(--ifm-code-color)',
+                      padding: '0.2rem 0.4rem',
+                      borderRadius: '4px',
+                    }}
+                  >
+                    {part.slice(1, -1)}
+                  </code>
+                ) : (
+                  part
+                )
+              )}
+            </p>
+          )}
           <ul>
             {release.details.map((detail, index) => {
               const parts = detail.split(/(`[^`]+`)/g);

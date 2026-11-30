@@ -1,4 +1,4 @@
-[**@midnight-ntwrk/compact-runtime v0.15.0**](../README.md)
+[**@midnight-ntwrk/compact-runtime v0.21.0**](../README.md)
 
 ***
 
@@ -7,15 +7,11 @@
 # Function: createCircuitContext()
 
 ```ts
-function createCircuitContext<PS>(
-   contractAddress, 
-   coinPublicKeyOrZswapState, 
-   contractState, 
-   privateState, 
-   gasLimit?, 
-   costModel?, 
-time?): CircuitContext<PS>;
+function createCircuitContext<PS>(__namedParameters): CircuitContext<PS>;
 ```
+
+Entry point for constructing the [CircuitContext](../interfaces/CircuitContext.md) to pass as an argument to a circuit. Always
+use this function to set up the initial circuit context.
 
 ## Type Parameters
 
@@ -25,33 +21,9 @@ time?): CircuitContext<PS>;
 
 ## Parameters
 
-### contractAddress
+### \_\_namedParameters
 
-`string`
-
-### coinPublicKeyOrZswapState
-
-`string` | [`ZswapLocalState`](../interfaces/ZswapLocalState.md) | [`EncodedCoinPublicKey`](../interfaces/EncodedCoinPublicKey.md) | [`EncodedZswapLocalState`](../interfaces/EncodedZswapLocalState.md)
-
-### contractState
-
-[`ContractState`](../classes/ContractState.md) | [`StateValue`](../classes/StateValue.md) | [`ChargedState`](../classes/ChargedState.md)
-
-### privateState
-
-`PS`
-
-### gasLimit?
-
-[`RunningCost`](../type-aliases/RunningCost.md)
-
-### costModel?
-
-[`CostModel`](../classes/CostModel.md)
-
-### time?
-
-`number`
+[`CircuitContextOptions`](../type-aliases/CircuitContextOptions.md)\<`PS`\>
 
 ## Returns
 

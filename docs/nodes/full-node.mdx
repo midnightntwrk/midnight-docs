@@ -1,118 +1,213 @@
 ---
-title: Setting up Full and Archive Nodes
-sidebar_label: Setting up Full and Archive Nodes
+title: Set up full node
+sidebar_label: Set up full node
 description: A reference on setting up full and archive nodes for Midnight.
 keywords: [node]
-sidebar_position: 30
+sidebar_position: 20
 tags: [node]
 ---
 
-# Setting up Full and Archive Nodes for Midnight
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
 
-Running a full or archive node allows you to sync with the Midnight blockchain, validate transactions, and manage the chain's state without relying on third-party infrastructure. Full nodes are ideal for real-time interaction and efficient storage, while archive nodes provide comprehensive historical data for developers and organizations requiring deeper insights or data access.
+# Set up full node
 
-## Full Node vs. Archive Node
-
-A **Full Node** syncs with the blockchain, validates transactions, and provides real-time state queries. It prunes historical states older than a configurable number (defaulting to 256 blocks), making it suitable for most dApp development and real-time interactions with the network. Its key advantage lies in its efficient use of disk space, requiring significantly less storage than an archive node. 
-
-An **Archive Node** maintains the entire history of the blockchain, including all blocks and states. While this comprehensive storage consumes substantial disk space, it is essential for use cases requiring access to historical data, such as building block explorers, conducting in-depth debugging, or querying past events. Setting up an archive node involves specific configurations, such as using the --pruning archive parameter.
-
+This guide provides step-by-step instructions for setting up a full node for Midnight.
 
 ## Prerequisites
 
 Before setting up your Midnight full node, ensure you have the following:
 
-* [Docker](https://docs.docker.com/engine/install/) installed and configured.
 * [Cardano-db-sync instance set up](./cardano-db-sync) with accessible PostgreSQL port.
 * Sufficient resources (CPU, memory, and storage).
 
-## Setting Up a Full Node
+## Install Midnight node
 
-### Step 1: Configure PostgreSQL Database
+The Midnight node is the core client for the Midnight protocol. Install the Midnight node by following the steps below.
 
-Set up a PostgreSQL instance with the following parameters:
-
-* **Host:** PostgreSQL server address.
-* **Port:** Default 5432.
-* *Username:** Database user.
-* **Password:** Database password.
-* **Database Name:** Name of the database (e.g., cexplorer).
-
-### Step 2: Run the Docker Command for a Full Node
-
-Use the following Docker command to set up your full node:
+Create directories for the node:
 
 ```bash
-docker run \
-  --name midnight-full-node \
-  --platform linux/amd64 \
-  -p 30333:30333 \
-  -v midnight-data:/node \
-  -e MIDNIGHT_NODE_IMAGE="midnightnetwork/midnight-node:<VERSION>" \
-  -e POSTGRES_HOST="postgres" \
-  -e POSTGRES_PORT="5432" \
-  -e POSTGRES_USER="postgres" \
-  -e POSTGRES_PASSWORD="password123" \
-  -e POSTGRES_DB="cexplorer" \
-  -e DB_SYNC_POSTGRES_CONNECTION_STRING="psql://postgres:password123@x.x.x.x:5432/cexplorer" \
-  -e BASE_PATH="./node/chain/" \
-  -e CFG_PRESET="testnet-02" \
-  midnightnetwork/midnight-node:<VERSION> \
-  --chain=/res/testnet-02/testnetRaw.json \
+mkdir -p ~/data ~/res ~/.local/bin
+```
+
+- `~/data`: For node database/base path.
+- `~/res`: For chain configuration files.
+- All owned by `midnight` user.
+
+Download and install the Midnight node binary:
+
+Create a temporary directory and navigate to it:
+
+```bash
+mkdir -p ~/tmp && cd ~/tmp
+```
+
+Download the Midnight node binary:
+
+```bash
+curl -L -O https://github.com/midnightntwrk/midnight-node/releases/download/node-2.1.101/midnight-node-2.1.101-linux-amd64.tar.gz
+```
+
+:::note[Node version]
+Mainnet, Preview, and Preprod run ledger 9 and need node 2.1.101, which the commands on this page download. Mainnet moved to ledger 9 through the [ledger 9 network upgrade](../relnotes/ledger-9), Preview relaunched on ledger 9 on 7 November 2026, and Preprod moved to ledger 9 in place on 9 November 2026.
+
+For the node version that each network runs now, see the [compatibility matrix](../relnotes/support-matrix). When a newer [node release](https://github.com/midnightntwrk/midnight-node/releases) appears, check its release notes for the runtime it supports before you upgrade. An older binary can't run a newer runtime and stops importing blocks at the runtime upgrade.
+:::
+
+Extract the binary:
+
+```bash
+tar -xvzf midnight-node-2.1.101-linux-amd64.tar.gz
+```
+
+Move the binary to the local bin directory:
+
+```bash
+mv ~/tmp/midnight-node ~/.local/bin/
+```
+
+Move the chain config files to the res directory:
+
+```bash
+mv ~/tmp/res/* ~/res/
+```
+
+Reload the shell environment:
+
+```bash
+source ~/.bashrc # or source ~/.zshrc
+```
+
+### Set environment variables
+
+Create an `.env` configuration file and set the environment variables for the PostgreSQL database:
+
+```bash
+# PostgreSQL connection
+export POSTGRES_HOST="localhost"
+export POSTGRES_DB="cexplorer"
+export POSTGRES_PORT="5432"
+export POSTGRES_USER="midnight"
+export POSTGRES_PASSWORD="YOUR_POSTGRES_PASSWORD"
+
+# Cardano database connection string
+export DB_SYNC_POSTGRES_CONNECTION_STRING="postgresql://midnight:YOUR_POSTGRES_PASSWORD@localhost:5432/cexplorer"
+
+export NODE_NAME="your_node_name"
+```
+
+Load the variables into the shell environment:
+
+```bash
+source ~/.env
+```
+
+Confirm that the variables are loaded successfully:
+
+```bash
+echo $DB_SYNC_POSTGRES_CONNECTION_STRING
+```
+
+## Run a full node
+
+Start the node from your home directory. On startup, the node reads its configuration from `res/cfg`, relative to the directory you start it from.
+
+```bash
+cd ~
+```
+
+Once the environment variables are set, run the Midnight node using the following command:
+
+<Tabs>
+<TabItem value="preview" label="Preview">
+
+```bash
+CFG_PRESET=preview CARDANO_SECURITY_PARAMETER=432 midnight-node \
+  --chain /home/midnight/res/preview/chain-spec-raw.json \
+  --base-path /home/midnight/data \
+  --pool-limit 35 \
+  --name $NODE_NAME \
+  --bootnodes /dns/bootnode-1.preview.midnight.network/tcp/30333/ws/p2p/12D3KooWK66i7dtGVNSwDh9tTeqov1q6LSdWsRLJvTyzTCaywYgK \
+  --bootnodes /dns/bootnode-2.preview.midnight.network/tcp/30333/ws/p2p/12D3KooWHqFfXFwb7WW4jwR8pr4BEf562v5M6c8K3CXAJq4Wx6ym \
   --no-private-ip
 ```
 
-Replace `<VERSION>` with the required version of the node according to the [release compatibility matrix](../../relnotes/support-matrix).
-
-
-## Setting Up an Archive Node
-
-### Step 1: Configure PostgreSQL Database
-
-Set up a PostgreSQL instance with the following parameters:
-
-* **Host:** PostgreSQL server address.
-* **Port:** Default 5432.
-* *Username:** Database user.
-* **Password:** Database password.
-* **Database Name:** Name of the database (e.g., cexplorer).
-
-### Step 2: Run the Docker Command for an Archive Node
-
-To set up an archive node, modify the `--pruning` parameter to store all historical states:
+</TabItem>
+<TabItem value="preprod" label="Preprod">
 
 ```bash
-docker run \
-  --name midnight-archive-node \
-  --platform linux/amd64 \
-  -p 30333:30333 \
-  -v midnight-data:/node \
-  -e MIDNIGHT_NODE_IMAGE="midnightnetwork/midnight-node:0.6.6-6288973b" \
-  -e POSTGRES_HOST="postgres" \
-  -e POSTGRES_PORT="5432" \
-  -e POSTGRES_USER="postgres" \
-  -e POSTGRES_PASSWORD="password123" \
-  -e POSTGRES_DB="cexplorer" \
-  -e DB_SYNC_POSTGRES_CONNECTION_STRING="psql://postgres:password123@x.x.x.x:5432/cexplorer" \
-  -e BASE_PATH="./node/chain/" \
-  -e CFG_PRESET="testnet-02" \
-  midnightnetwork/midnight-node:0.6.6-6288973b \
-  --chain=/res/testnet-02/testnetRaw.json \
-  --pruning archive \
+CFG_PRESET=preprod CARDANO_SECURITY_PARAMETER=2160 midnight-node \
+  --chain /home/midnight/res/preprod/chain-spec-raw.json \
+  --base-path /home/midnight/data \
+  --pool-limit 35 \
+  --name $NODE_NAME \
   --no-private-ip
 ```
 
+</TabItem>
+</Tabs>
 
-## Verifying the Node
+### Available networks
 
-### Check Logs
+The `CFG_PRESET` environment variable selects the network. The node loads the settings for that network from `res/cfg`. The presets for the public networks are:
 
-Monitor the node's logs to ensure it syncs with the network:
+- `preview`: For the Preview network.
+- `preprod`: For the Preprod network.
+- `mainnet`: For the Mainnet network.
+
+The node also reads `CARDANO_SECURITY_PARAMETER` from the environment. Set it to the security parameter of the matching Cardano network: `432` for Preview, and `2160` for Preprod and Mainnet.
+
+The `--chain` flag takes the path to the network's chain specification file, not a network name. The Preview chain specification lists no boot nodes, so the Preview command passes the [known Preview boot nodes](./boot-node#known-network-boot-nodes) with `--bootnodes`.
+
+:::warning[Mainnet and the ledger 9 upgrade]
+Every Mainnet validator and RPC node must run node 2.1.101 before the governance upgrade that moves Mainnet to ledger 9. A node that still runs 1.0.400 stops at the fork block. Upgrade directly from 1.0.400 or 2.1.100 to 2.1.101, and upgrade block producers together. Upgrading through a 2.1.0 release candidate isn't supported. The same applies to Preprod nodes, because Preprod moved to ledger 9 on 9 November 2026.
+
+The binary upgrade is one-way. After node 2.1.101 opens a data directory, node 1.0.400 can't start on it. To upgrade:
+
+1. Stop the node and take a snapshot of its data directory.
+2. Replace the binary with node 2.1.101.
+3. Restart the node.
+
+To go back to 1.0.400, restore the snapshot, or delete the data directory and resync.
+
+Keep the default `separate` storage layout for this upgrade. A node set to `storage_separation=unified` that keeps its 1.0.400 data directory stops importing blocks. The process keeps running with no crash and no peers, so liveness checks don't catch it. To move to `unified`, stop the node, delete the whole data directory (`chains/` and `ledger_storage/`), and resync.
+
+Node 2.1.101 connects to Cardano-db-sync over TLS only. Check that your PostgreSQL server accepts TLS connections before you upgrade.
+
+For the full steps, see [What node operators need to do](../relnotes/ledger-9#what-node-operators-need-to-do).
+:::
+
+
+## Verify the node
+
+Monitor the node's logs to ensure it syncs with the network. What to look for in the output:
+
+- **Cardano db connection**: If you see `Using candidate data source configuration`, then the node has connected to the Cardano-db-sync database. If the node exits with `Could not connect to database`, then check the connection string in your `.env` file.
+- **Peers**: The status line shows the peer count, for example `(4 peers)`. If it stays at `Idle (0 peers)`, then check your firewall (port 30333) or the `--bootnodes` address.
+- **Syncing**: You should see `best: #0 ...` start to increment as it pulls blocks from the network. If it stays at `#0` and the log repeats `Verification failed for block`, then check that [Cardano-db-sync](./cardano-db-sync#run-cardano-db-sync) has finished syncing. The node verifies each Midnight block against the Cardano data in the Cardano-db-sync database.
+
+## Full node vs. archive node
+A full node syncs with the blockchain, validates transactions, and provides real-time state queries. It prunes historical states older than a configurable number (defaulting to 256 blocks). This makes it suitable for most DApp development and real-time interactions with the network. 
+Its key advantage lies in its efficient use of disk space, requiring significantly less storage than an archive node.
+
+An archive node maintains the entire history of the blockchain, including all blocks and states. 
+This comprehensive storage consumes substantial disk space. However, it is essential for use cases requiring access to historical data, such as building block explorers, conducting in-depth debugging, or querying past events. 
+
+To run the Midnight node in archive mode, use the `--state-pruning archive` and `--blocks-pruning archive` flags. The node stores the state pruning mode when it first creates its database. To switch a full node to archive mode, start it with an empty base path directory.
 
 ```bash
-docker logs -f <node-name>
+CFG_PRESET=preview CARDANO_SECURITY_PARAMETER=432 midnight-node \
+  --chain /home/midnight/res/preview/chain-spec-raw.json \
+  --base-path /home/midnight/data \
+  --state-pruning archive \
+  --blocks-pruning archive \
+  --bootnodes /dns/bootnode-1.preview.midnight.network/tcp/30333/ws/p2p/12D3KooWK66i7dtGVNSwDh9tTeqov1q6LSdWsRLJvTyzTCaywYgK \
+  --bootnodes /dns/bootnode-2.preview.midnight.network/tcp/30333/ws/p2p/12D3KooWHqFfXFwb7WW4jwR8pr4BEf562v5M6c8K3CXAJq4Wx6ym \
+  --no-private-ip \
+  --name $NODE_NAME
 ```
 
-### Test Connectivity
+## Next steps
 
-Ensure the node's P2P port (default: `30333`) is open and reachable for network communication. Use tools like `telnet`, `netcat`, or `nmap` to verify the port status and ensure the node is properly connected to the network.
+With the full node set up, you can start using the [Node endpoints](./node-endpoints) to interact with the Midnight blockchain.

@@ -9,35 +9,45 @@ on:
 
 permissions:
   contents: read
-  pull-requests: write
 
 jobs:
   link-check:
+    permissions:
+      contents: read
+      pull-requests: write
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd 
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 
 
       - name: Get changed files
         id: changed
-        uses: tj-actions/changed-files@22103cc46bda19c2b464ffe86db46df6922fd323 
+        uses: tj-actions/changed-files@9426d40962ed5378910ee2e21d5f8c6fcbf2dd96 
         with:
           files: |
             **/*.md
             **/*.mdx
 
       - name: Run Lychee
-        uses: lycheeverse/lychee-action@885c65f3dc543b57c898c8099f4e08c8afd178a2 
+        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 
         id: lychee
         with:
           fail: false
+          # Docs links are root-relative and extensionless. Resolve them against
+          # docs/, try .md and .mdx, and send /sdks and /api-reference links to
+          # their own top-level folders.
           args: >
             --verbose
             --include-fragments
+            --root-dir ${{ github.workspace }}/docs
+            --fallback-extensions md,mdx
+            --remap '^file://(.*?)/docs/(sdks|api-reference)(/.*|#.*)?$ file://$1/$2$3'
             ${{ steps.changed.outputs.all_changed_files }}
           output: lychee/report.md
 
       - name: Comment broken links
-        uses: marocchino/sticky-pull-request-comment@70d2764d1a7d5d9560b100cbea0077fc8f633987 
+        # Fork PRs get a read-only GITHUB_TOKEN; commenting 403s and fails the job.
+        if: ${{ !github.event.pull_request.head.repo.fork }}
+        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88
         with:
           path: lychee/report.md

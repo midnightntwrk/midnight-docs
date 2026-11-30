@@ -1,5 +1,5 @@
 // This file is part of midnight-docs.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // You may not use this file except in compliance with the License.
@@ -34,7 +34,7 @@ function createStore<T extends any = any>() {
         try {
           fn(value);
         } catch (err: unknown) {
-          console.error(`Error calling listener key:${key}`, {
+          console.error("Error calling listener", {
             key,
             value,
             err

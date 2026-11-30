@@ -14,7 +14,13 @@ const config = {
   tagline: "Midnight DUST is cool",
   favicon: "img/favicon.ico",
 
-  markdown: { mermaid: true },
+  markdown: { 
+    mermaid: true,
+    hooks: {
+      onBrokenMarkdownLinks: "warn",
+      onBrokenMarkdownImages: "warn",
+    } 
+  },
   themes: [
     "@docusaurus/theme-mermaid",
   ],
@@ -27,7 +33,6 @@ const config = {
   projectName: "midnight-docs",
 
   onBrokenLinks: "warn",
-  onBrokenMarkdownLinks: "warn",
 
   plugins: [
     // MAIN DOCS
@@ -94,20 +99,6 @@ const config = {
     //   },
     // ],
 
-    // ACADEMY DOCS
-    // [
-    //   "@docusaurus/plugin-content-docs",
-    //   {
-    //     id: "academy",
-    //     path: "academy",
-    //     routeBasePath: "academy",
-    //     sidebarPath: require.resolve("./sidebars.academy.js"),
-    //     editUrl: "https://github.com/midnightntwrk/midnight-docs/edit/main/",
-    //     showLastUpdateTime: true,
-    //     showLastUpdateAuthor: false,
-    //   },
-    // ],    
-
     // API REFERENCE DOCS
     [
       "@docusaurus/plugin-content-docs",
@@ -141,7 +132,7 @@ const config = {
       "@graphql-markdown/docusaurus",
       /** @type {import('@graphql-markdown/types').ConfigOptions} */
       {
-        schema: "./static/midnight-indexer/schema-v3.graphql",
+        schema: "./static/midnight-indexer/schema-v4.graphql",
         rootPath: "api-reference", // docs will be generated under './api-reference/midnight-indexer' (rootPath/baseURL)
         baseURL: "midnight-indexer",
         loaders: {
@@ -149,7 +140,8 @@ const config = {
         },
         // Optional advanced settings
         pretty: true,
-        
+        // 1.39.0 added anonymous usage telemetry that runs on every graphql-to-doc call; opt out.
+        telemetry: false,
       },
     ],
 
@@ -180,66 +172,142 @@ const config = {
       '@docusaurus/plugin-client-redirects',
       {
         redirects: [
-          // Academy redirects (external)
+          // Kapa MCP server moved from community to the core AI integration section
+          {
+            from: '/sdks/community/ai-tools/kapa-mcp-server',
+            to: '/ai-integration/kapa-mcp-server',
+          },
+          // Midnight Academy is retired; old Academy links land on the Hello World quick start
           {
             from: [
-              '/academy', 
-              '/academy/module-1', 
-              '/academy/module-2', 
-              '/academy/module-3', 
-              '/academy/module-4', 
-              '/academy/module-5', 
-              '/academy/module-6', 
+              '/academy',
+              '/academy/module-1',
+              '/academy/module-2',
+              '/academy/module-3',
+              '/academy/module-4',
+              '/academy/module-5',
+              '/academy/module-6',
               '/academy/module-7',
               '/academy/module-8',
             ],
-            to: 'https://academy.midnight.network/',
+            to: '/getting-started/hello-world',
           },
-        
+          // Temporary: the create-mn-app Quickstart is retired until the mnkit rewrite
+          // (https://github.com/midnightntwrk/midnight-docs/issues/1587) restores the page
+          {
+            from: '/getting-started/quickstart',
+            to: '/getting-started/hello-world',
+          },
+          {
+            from: '/category/examples',
+            to: '/examples',
+          },
+          {
+            from: '/category/tutorials',
+            to: '/tutorials',
+          },
+          {
+            from: '/category/contracts',
+            to: '/examples/contracts',
+          },
+          {
+            from: '/category/dapps',
+            to: '/examples/dapps',
+          },
+          // Retired Counter and Bulletin board tutorials and DApp examples
+          {
+            from: [
+              '/category/counter',
+              '/tutorials/counter',
+              '/tutorials/counter/smart-contract',
+              '/tutorials/counter/counter-cli',
+              '/examples/dapps/counter',
+              '/category/bulletin-board',
+              '/tutorials/bboard',
+              '/tutorials/bboard/smart-contract',
+              '/tutorials/bboard/bboard-cli',
+              '/tutorials/bboard/bboard-api-implementation',
+              '/tutorials/bboard/bboard-cli-implementation',
+              '/examples/dapps/bboard',
+            ],
+            to: '/tutorials',
+          },
+          {
+            from: '/category/battleship',
+            to: '/tutorials/battleship',
+          },
+          {
+            from: '/category/leaderboard',
+            to: '/tutorials/leaderboard',
+          },
+          {
+            from: '/category/zk-loan',
+            to: '/tutorials/zk-loan',
+          },
+          {
+            from: [
+              '/ai-tools/midnight-mcp-ai-assisted-development',
+              '/category/ai-tools',
+            ],
+            to: '/',
+          },
         ],
       },
     ],
 
     // LLMS TXT GENERATOR
     [
-      "docusaurus-plugin-llms",
+      '@signalwire/docusaurus-plugin-llms-txt',
       {
-        generateLLMsTxt: true,
-        generateLLMsFullTxt: true,
-        docsDir: 'docs',
-        title: 'Midnight Network Documentation',
-        description: 'Complete developer documentation for Midnight Network',
-        // includeBlog: true,
-        pathTransformation: {
-          // Paths to ignore when constructing URLs (will be removed if found)
-          ignorePaths: ['docs'],
+        siteTitle: 'Midnight Docs',
+        siteDescription: 'Comprehensive documentation for building on Midnight.',
+        depth: 2,
+        content: {
+          enableLlmsFullTxt: true,
+          includeVersionedDocs: false,
+          enableMarkdownFiles: true,
+          includeGeneratedIndex: false,
+          // Write full https://docs.midnight.network/... links in llms.txt and the .md files.
+          relativePaths: false,
+          excludeRoutes: [
+                  '_architecture/*', 
+                  '_contribute/*', 
+                  '_learn/*', 
+                  '_legal/*', 
+                  '_develop/*', 
+                  '_operate/*', 
+                  '_other/*', 
+                  '_validate/*', 
+                  '/tags/**',
+                  '/sdks/tags/**',
+                  '/api-reference/tags/**',
+                  '/search',
+                  '/archive/**'
+                ],
         },
-        // Control documentation order
+        // Section order in llms.txt. Patterns match route paths: '/section/**' for a folder, '/page' for a single page.
+        // The overview is the root page (slug: /), which the plugin always lists first.
+        // A top-level section that matches no pattern goes to the end, after the API reference, so add new sections above it.
         includeOrder: [
-          'overview/*',
-          'getting-started/*',
-          'examples/*',
-          'tutorials/*',
-          'concepts/*',
-          'guides/*',
-          'compact/*',
-          'nodes/*',
-          'relnotes/*',
-          'glossary/*',
-          'troubleshoot/*',
-        ],
-        ignoreFiles: [
-          '_architecture/*', 
-          '_contribute/*', 
-          '_learn/*', 
-          '_legal/*', 
-          '_develop/*', 
-          '_operate/*', 
-          '_other/*', 
-          '_validate/*', 
-          'relnotes/*/**' 
-        ]
-      },
+              '/what-is-midnight',
+              '/getting-started/**',
+              '/tutorials/**',
+              '/guides/**',
+              '/how-to/**',
+              '/examples/**',
+              '/concepts/**',
+              '/tokens/**',
+              '/compact/**',
+              '/sdks/**',
+              '/ai-integration/**',
+              '/nodes/**',
+              '/relnotes/**',
+              '/glossary',
+              '/troubleshoot/**',
+              // Keep the API reference last. It is most of the file, so a section listed after it starts past character 100,000.
+              '/api-reference/**',
+          ],
+      }
     ],
 
     require.resolve("./plugins/webpack-yaml-loader"),
@@ -254,6 +322,10 @@ const config = {
     posthogApiKey: process.env.POSTHOG_API_KEY,
     posthogApiHost: process.env.POSTHOG_API_HOST,
     posthogProjectId: process.env.POSTHOG_PROJECT_ID,
+
+    // "Was this page helpful?" in the doc footer. Off unless this is exactly
+    // "true", so having PostHog keys set is not enough to start collecting.
+    pageFeedbackEnabled: process.env.PAGE_FEEDBACK_ENABLED === 'true',
 
     // Typesense search-only API key (safe to expose in client)
     typesenseSearchApiKey: process.env.TYPESENSE_SEARCH_API_KEY,
@@ -276,7 +348,7 @@ const config = {
   {
     src: "https://widget.kapa.ai/kapa-widget.bundle.js",
     "data-website-id": "54f87db5-cd75-47b9-8bcc-94cd1c5cc86f",
-    "data-project-name": "Shielded",
+    "data-project-name": "Midnight",
     "data-project-color": "#000000",
     "data-project-logo":
       "https://pbs.twimg.com/profile_images/1707073625214582784/MsMpvtzV_200x200.jpg",
@@ -285,6 +357,8 @@ const config = {
     "data-button-position-right": "10px",
     "data-modal-override-open-id": "custom-ask-ai-button",
     "data-modal-title": "Need help with Midnight? Ask me anything!",
+    "data-mcp-enabled": "true",
+    "data-mcp-server-url": "https://midnight.mcp.kapa.ai",
     async: true,
   },
 ],
@@ -293,10 +367,19 @@ const config = {
     [
       "classic",
       {
-        sitemap: { changefreq: "weekly", priority: 0.5, filename: "sitemap.xml" },
+        sitemap: { 
+          changefreq: "weekly", 
+          lastmod: 'date', // date of last modification of the page
+          priority: 0.5, 
+          filename: "sitemap.xml",
+          ignorePatterns: ['/tags/**', '/archive/**', '/0.0.0/**', '/next/**'],
+        },
         gtag: process.env.GOOGLE_TAG_MANAGER_ID
           ? { trackingID: process.env.GOOGLE_TAG_MANAGER_ID }
           : undefined,
+        googleTagManager: {
+          containerId: 'GTM-NQ6MC73Q',
+        },
         docs: false, // we use standalone docs plugins
         blog: false,
         theme: {
@@ -317,8 +400,8 @@ const config = {
     ],
 
     algolia: {
-      appId: "Q7T3VYHX3K",
-      apiKey: "cf362041369546fdffdf1894511fc0d5",
+      appId: process.env.ALGOLIA_APP_ID || 'Q7T3VYHX3K',
+      apiKey: process.env.ALGOLIA_SEARCH_KEY || 'placeholder',
       indexName: "Midnight Docs",
       contextualSearch: true,
       searchPagePath: "search",

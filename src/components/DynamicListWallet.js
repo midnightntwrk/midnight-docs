@@ -1,5 +1,5 @@
 // This file is part of midnight-docs.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // You may not use this file except in compliance with the License.
@@ -17,11 +17,137 @@ import { useLocation } from '@docusaurus/router';
 
 
 // CURRENT releases (shown on Canary/next and future versions)
-const currentReleases = [
+const releases = [
   {
-    id: 1,
-    version: '1.0.0',
+    version: '2.0.1',
     status: 'LATEST',
+    date: '2026-11-16',
+    summary: 'Patch release that moves to ledger-v9 1.0.2 and proof server 9.0.2; ledger-v9 key material is unchanged.',
+    details: [
+      'Upgrades `@midnightntwrk/ledger-v9` from `^1.0.0` to `1.0.2` and runs proof server 9.0.2; ledger-v9\'s key material is unchanged (circuit generation 10).',
+      'Test stacks move to node 2.1.101 and indexer 4.4.101.',
+      'Package versions move together: `wallet-sdk-dust-wallet` 5.1.0, `wallet-sdk-facade` 5.0.1, `wallet-sdk-shielded` 4.0.1, `wallet-sdk-unshielded-wallet` 4.0.1, and `wallet-sdk-indexer-client` 2.0.1.',
+    ],
+    artifacts: [
+      { name: 'GitHub release', url: 'https://github.com/midnightntwrk/midnight-wallet/releases/tag/%40midnightntwrk%2Fwallet-sdk%402.0.1' },
+      { name: 'NPM Package', url: 'https://www.npmjs.com/package/@midnightntwrk/wallet-sdk/v/2.0.1' },
+    ],
+    link: '/relnotes/wallet/wallet-sdk-2-0-1',
+  },
+  {
+    version: '2.0.0',
+    status: 'SUPPORTED',
+    date: '2026-11-05',
+    summary: 'Major release for the ledger 9 network upgrade on Mainnet; wallet SDK 1.x can\'t transact on Mainnet after the upgrade.',
+    details: [
+      'Runs ledger 8 before the upgrade and ledger 9 from it; balances, coins, and history carry across the switch.',
+      'Detects the switch at `protocolVersion` 2000000 or higher; `FacadeState.protocol` moves from `Crossing` to `Settled`.',
+      'Refuses a transaction for the wrong protocol version with `ProtocolVersionMismatchError`.',
+      'Starts wallets and the facade from seeds (`WalletSeeds.fromMasterSeed`) or from each ledger version\'s keys; no transacting method takes secret keys (breaking).',
+      'Transactions are `WalletTransaction` handles that carry their protocol version; signers are asynchronous (`SignSegment`) (breaking).',
+      '`FacadeState.lifecycle` and `transactionLifecycleService` replace the pending-transactions service (breaking).',
+      'Configures the upgrade with `forks: { v9 }` and per-ledger proving with `provers: { v8?, v9 }`.',
+      'ledger-v8 now comes from `@midnightntwrk/ledger-v8`; every dependency installs from public npm (breaking).',
+      'Shows replayed DUST after the upgrade\'s one-time DUST reset; Mainnet users don\'t need to act.',
+      'Needs indexer 4.4.101. Mainnet, Preview, and Preprod need 2.0.0.',
+    ],
+    artifacts: [
+      { name: 'GitHub release', url: 'https://github.com/midnightntwrk/midnight-wallet/releases/tag/%40midnightntwrk%2Fwallet-sdk%402.0.0' },
+      { name: 'NPM Package', url: 'https://www.npmjs.com/package/@midnightntwrk/wallet-sdk/v/2.0.0' },
+    ],
+    link: '/relnotes/wallet/wallet-sdk-2-0-0',
+  },
+  {
+    version: '1.2.0',
+    status: 'SUPPORTED',
+    date: '1 July 2026',
+    summary: 'DUST registration fee hardening and a helper to wait for DUST accrual; first release under the @midnightntwrk npm scope.',
+    details: [
+      'Fixed a race in `WalletFacade.registerNightUtxosForDustGeneration` where the registration fee could exceed `allow_fee_payment`, causing `BalanceCheckOverspend` rejections; the wallet now estimates the fee at build time and throws before submission.',
+      'Added `WalletFacade.waitForGeneratedDust(utxos, requiredAmount, opts?)` to defer registration until enough DUST has accrued; pair with `estimateRegistration`.',
+      'The SDK now publishes under the `@midnightntwrk` npm scope; 1.2.0 is available under both scopes.',
+    ],
+    artifacts: [
+      { name: 'NPM Package', url: 'https://www.npmjs.com/package/@midnightntwrk/wallet-sdk/v/1.2.0' },
+    ],
+    link: '/relnotes/wallet/wallet-sdk-1-2-0',
+  },
+  {
+    version: '1.1.0',
+    status: 'SUPPORTED',
+    date: '26 May 2026',
+    summary: 'Patch release fixing DUST registration UTXO races and a packaging bug that broke Vite builds; moves to ledger 8.1.0.',
+    details: [
+      'DUST registration and deregistration no longer double-use NIGHT UTXOs that another in-flight transaction is spending; conflicting builds fail immediately with `SpendUtxoError`.',
+      'Added `UnshieldedWallet.rotateUtxos`, `DustWallet.splitNightUtxosForDustRegistration`, and `DustWallet.attachDustRegistration`.',
+      '`@midnight-ntwrk/wallet-sdk-abstractions` is now a runtime dependency, fixing Vite and esbuild dep-optimization failures.',
+      'Bumped `@midnight-ntwrk/ledger-v8` to `^8.1.0`; consumers must resolve ledger `>=8.1.0`. No public API changes.',
+      'Internal wallet-sdk dependency ranges widened to carets so consumers can dedupe shared packages.',
+    ],
+    artifacts: [
+      { name: 'NPM Package', url: 'https://www.npmjs.com/package/@midnight-ntwrk/wallet-sdk/v/1.1.0' },
+    ],
+    link: '/relnotes/wallet/wallet-sdk-1-1-0',
+  },
+  {
+    version: '1.0.0',
+    status: 'SUPPORTED',
+    date: '23 April 2026',
+    summary: 'First release of the wallet-sdk umbrella package, introducing a shared transaction history storage layer and DUST wallet transaction history.',
+    details: [
+      'Added transaction history to the DUST wallet.',
+      'Introduced a shared transaction history storage layer; shielded history is reimplemented on it and unshielded history refactored onto it.',
+      'Unified the simulator into the capabilities package with a proper fee payment and block production model.',
+      'Fixed a transaction history race condition by consolidating merge logic in the facade.',
+      '`WalletFacade.signRecipe` no longer fails on valid transactions that contain no intents.',
+      'Updated the SDK to ledger 8.0.3.',
+    ],
+    artifacts: [
+      { name: 'NPM Package', url: 'https://www.npmjs.com/package/@midnight-ntwrk/wallet-sdk/v/1.0.0' },
+    ],
+    link: '/relnotes/wallet/wallet-sdk-1-0-0',
+  },
+  {
+    version: '3.0.0',
+    status: 'SUPPORTED',
+    date: '20 March 2026',
+    summary: 'Summary of v3.0.0',
+    details: [
+      "Fee calculation split into `calculateFee` (transaction-only) and `estimateFee` (wallet-aware, includes balancing cost)",
+      "Updated to ledger v8 across the SDK",
+      "New `WalletFacade.fetchTermsAndConditions()` static method for retrieving network Terms and Conditions",
+      "New `QueryRunner.runPromise()` utility for executing GraphQL queries as plain Promises",
+      "`SecretKeysResource` in shielded and dust wallets now clears keys from memory after use",
+      "Shielded wallet now clears pending coins on transaction failure",
+      "Improved error messages for invalid transaction submission and balancing failures"
+    ],
+    artifacts: [
+      { name: 'NPM Package', url: 'https://www.npmjs.com/package/@midnight-ntwrk/wallet-sdk-facade/v/3.0.0' },
+    ],
+    link: '/relnotes/wallet/wallet-3-0-0',
+  },
+  {
+    version: '2.0.0',
+    status: 'UNSUPPORTED',
+    date: '10 March 2026',
+    summary: 'Summary of v2.0.0',
+    details: [
+      "Proving extracted into standalone `ProvingService` supporting server (HTTP), WASM, and simulator modes",
+      "Transaction submission extracted into standalone `SubmissionService`",
+      "New `PendingTransactionsService` monitors TTL/status and automatically reverts failed transactions",
+      "`WalletFacade` initialization changed to static async `WalletFacade.init()`",
+      "Wallet APIs standardized across shielded, unshielded, and dust wallets (renames and new methods)",
+      "`SyncProgress` moved to `wallet-sdk-abstractions` for shared use across wallet types",
+      "WASM proving provider available via Web Worker"
+    ],
+    artifacts: [
+      { name: 'NPM Package', url: 'https://www.npmjs.com/package/@midnight-ntwrk/wallet-sdk-facade/v/2.0.0' },
+    ],
+    link: '/relnotes/wallet/wallet-2-0-0',
+  },
+  {
+    version: '1.0.0',
+    status: 'UNSUPPORTED',
     date: '28 January 2026',
     summary: 'Summary of v1.0.0',
     details: [
@@ -38,63 +164,11 @@ const currentReleases = [
     ],
     link: '/relnotes/wallet/wallet-1-0-0',
   },
-  // Future releases will go here (1.0.1, 1.1.0, etc.)
 ];
 
-const legacyReleases = [
-  {
-    id: 1,
-    version: '5.0.0',
-    status: 'UNSUPPORTED',
-    date: '12 May 2025',
-    summary: 'Summary of 5.0.0',
-    details: [
-      "BLS Support.",
-      "New sync progress API.",
-      "Bech32m viewing key support only."
-    ],
-    artifacts: [
-      { name: 'NPM Package', url: 'https://www.npmjs.com/package/@midnight-ntwrk/wallet/v/5.0.0' },
-    ],
-    link: '/relnotes/wallet/wallet-5-0-0',
-  },
-  {
-    id: 2,
-    version: '4.0.0',
-    status: 'DEPRECATED',
-    date: '2 April 2025',
-    summary: 'Summary of 4.0.0',
-    details: [
-      "Secret Keys separated from state.",
-      "Bech32m address format.",
-      "HD Wallet.",
-      "Midnight Indexer API support.",
-      "New transaction balancer.",
-      "Indexer URL full path required.",
-      "Proving retries.",
-      "Ledger key derivation."
-    ],
-    artifacts: [
-      { name: 'NPM Package', url: 'https://www.npmjs.com/package/@midnight-ntwrk/wallet/v/4.0.0' },
-    ],
-    link: '/relnotes/wallet/wallet-4-0-0',
-  },
-  {
-    id: 3,
-    version: '3.7.5',
-    status: 'DEPRECATED',
-    date: '3 February 2025',
-    summary: 'Summary of 3.7.5',
-    details: [
-      "Zswap 3.0.6 support.",
-      "Bug fixes & improvements."
-    ],
-    artifacts: [
-      { name: 'NPM Package', url: 'https://www.npmjs.com/package/@midnight-ntwrk/wallet/v/3.7.5' },
-    ],
-    link: '/relnotes/wallet/wallet-3-7-5',
-  },
-];
+releases.forEach((release, index) => {
+  release.id = index + 1;
+});
 
 // Helper to determine which release set to use
 function getVersionPrefix(pathname) {
@@ -114,7 +188,6 @@ const DynamicListWithDropdownFilters = () => {
   
   // Show currentReleases only on /next/, otherwise show legacyReleases
   // const releases = docsVersion === 'next' ? currentReleases : legacyReleases;
-  const releases = currentReleases;
   
   // Add version prefix to all release links
   const versionedReleases = releases.map(release => ({
@@ -127,13 +200,14 @@ const DynamicListWithDropdownFilters = () => {
     .map(release => release.version)
     .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
 
-  const versions = ['All', ...sortedVersions];
+  const versions = ['All', ...new Set(sortedVersions)];
 
   // Extract unique statuses and keep "All" at the top
   const sortedStatuses = ['All', ...new Set(versionedReleases.map(release => release.status))];
 
-  // Set latest version as default if releases exist
-  const latestVersion = sortedVersions.length > 0 ? sortedVersions[0] : 'All';
+  // Open on the release marked LATEST. Without one, open on the first entry.
+  const latestRelease = versionedReleases.find(release => release.status === 'LATEST');
+  const latestVersion = latestRelease?.version ?? (versionedReleases.length > 0 ? versionedReleases[0].version : 'All');
   const [selectedVersion, setSelectedVersion] = useState(latestVersion);
   const [selectedStatus, setSelectedStatus] = useState('All');
 
@@ -236,6 +310,28 @@ const DynamicListWithDropdownFilters = () => {
 
           {/* Summary */}
           <h4 style={{ marginBottom: '0.5rem', fontWeight: 'bold' }}>Summary</h4>
+          {/* One-line summary. Placeholders such as "Summary of Release 1.0.0" stay hidden. */}
+          {release.summary && !/^Summary of (Release |v)?\d/.test(release.summary) && (
+            <p>
+              {release.summary.split(/(`[^`]+`)/g).map((part, i) =>
+                part.startsWith('`') && part.endsWith('`') ? (
+                  <code
+                    key={i}
+                    style={{
+                      background: 'var(--ifm-code-background)',
+                      color: 'var(--ifm-code-color)',
+                      padding: '0.2rem 0.4rem',
+                      borderRadius: '4px',
+                    }}
+                  >
+                    {part.slice(1, -1)}
+                  </code>
+                ) : (
+                  part
+                )
+              )}
+            </p>
+          )}
           <ul>
             {release.details.map((detail, index) => {
               const parts = detail.split(/(`[^`]+`)/g);

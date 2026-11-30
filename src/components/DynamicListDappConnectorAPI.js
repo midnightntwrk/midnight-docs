@@ -1,5 +1,5 @@
 // This file is part of midnight-docs.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // You may not use this file except in compliance with the License.
@@ -17,9 +17,43 @@ import { useLocation } from '@docusaurus/router';
 
 const releases = [
   {
-    id: 1,
-    version: '4.0.0',
+    version: '4.1.0',
     status: 'LATEST',
+    date: '5 November 2026',
+    summary: 'Minor release: new `@midnightntwrk` npm scope, ECDSA signatures in `signData`, the `InsufficientFunds` error code, and type resolution fixes',
+    details: [
+      'Published under the `@midnightntwrk` npm scope. The legacy `@midnight-ntwrk` scope is mirrored as a transitional alias.',
+      'Added an optional `scheme` field (`ecdsa_secp256k1_sha256` or `schnorr_bip340`) to the `signData` `Signature` type. It defaults to `schnorr_bip340`.',
+      'Added `ErrorCodes.InsufficientFunds` for well-formed requests the wallet cannot fund.',
+      'Added the `./globals` export path and typed `globalThis.midnight`.',
+      'Fixed the `types` entry point and `NodeNext` type resolution.',
+    ],
+    artifacts: [
+      { name: 'NPM package', url: 'https://www.npmjs.com/package/@midnightntwrk/dapp-connector-api/v/4.1.0' },
+      { name: 'GitHub release', url: 'https://github.com/midnightntwrk/midnight-dapp-connector-api/releases/tag/v4.1.0' },
+    ],
+    link: '/relnotes/dapp-connector-api/dapp-connector-api-4-1-0',
+  },
+  {
+    version: '4.0.1',
+    status: 'SUPPORTED',
+    date: '17 February 2026',
+    summary: 'Patch release adding the `payFees` option to all transacting methods for sponsored-fee flows',
+    details: [
+      'All transacting methods now accept the `payFees` option that was previously only available on `makeIntent`.',
+      'Disabling fee payment supports sponsored-fee flows where a separate wallet pays transaction fees.',
+      'Backwards-compatible: omitting the option keeps the existing fee payment behavior.',
+      'The motivation for the option is documented in the API specification.',
+    ],
+    artifacts: [
+      { name: 'NPM package', url: 'https://www.npmjs.com/package/@midnight-ntwrk/dapp-connector-api' },
+      { name: 'GitHub release', url: 'https://github.com/midnightntwrk/midnight-dapp-connector-api/releases/tag/v4.0.1' },
+    ],
+    link: '/relnotes/dapp-connector-api/dapp-connector-api-4-0-1',
+  },
+  {
+    version: '4.0.0',
+    status: 'SUPPORTED',
     date: '28 January 2026',
     summary: 'Summary of v4.0.0',
     details: [
@@ -39,7 +73,6 @@ const releases = [
     link: '/relnotes/dapp-connector-api/dapp-connector-api-4-0-0',
   },
   {
-    id: 2,
     version: '3.0.0',
     status: 'DEPRECATED',
     date: '12 May 2025',
@@ -53,7 +86,6 @@ const releases = [
     link: '/relnotes/dapp-connector-api/dapp-connector-api-3-0-0',
   },
   {
-    id: 3,
     version: '2.0.0',
     status: 'DEPRECATED',
     date: '2 April 2025',
@@ -67,7 +99,6 @@ const releases = [
     link: '/relnotes/dapp-connector-api/dapp-connector-api-2-0-0',
   },
   {
-    id: 4,
     version: '1.2.3',
     status: 'DEPRECATED',
     date: '10 January 2025',
@@ -81,6 +112,10 @@ const releases = [
     link: '/relnotes/dapp-connector-api/dapp-connector-api-1-2-3',
   },
 ];
+
+releases.forEach((release, index) => {
+  release.id = index + 1;
+});
 
 // Helper to determine which release set to use
 function getVersionPrefix(pathname) {
@@ -114,8 +149,9 @@ const DynamicListWithDropdownFilters = () => {
   // Extract unique statuses and keep "All" at the top
   const sortedStatuses = ['All', ...new Set(versionedReleases.map(release => release.status))];
 
-  // Set latest version as default if releases exist
-  const latestVersion = sortedVersions.length > 0 ? sortedVersions[0] : 'All';
+  // Open on the release marked LATEST. Without one, open on the highest version.
+  const latestRelease = versionedReleases.find(release => release.status === 'LATEST');
+  const latestVersion = latestRelease?.version ?? (sortedVersions.length > 0 ? sortedVersions[0] : 'All');
   
   const [selectedVersion, setSelectedVersion] = useState(latestVersion);
   const [selectedStatus, setSelectedStatus] = useState('All');
@@ -228,6 +264,28 @@ const DynamicListWithDropdownFilters = () => {
 
           {/* Summary */}
           <h4 style={{ marginBottom: '0.5rem', fontWeight: 'bold' }}>Summary</h4>
+          {/* One-line summary. Placeholders such as "Summary of Release 1.0.0" stay hidden. */}
+          {release.summary && !/^Summary of (Release |v)?\d/.test(release.summary) && (
+            <p>
+              {release.summary.split(/(`[^`]+`)/g).map((part, i) =>
+                part.startsWith('`') && part.endsWith('`') ? (
+                  <code
+                    key={i}
+                    style={{
+                      background: 'var(--ifm-code-background)',
+                      color: 'var(--ifm-code-color)',
+                      padding: '0.2rem 0.4rem',
+                      borderRadius: '4px',
+                    }}
+                  >
+                    {part.slice(1, -1)}
+                  </code>
+                ) : (
+                  part
+                )
+              )}
+            </p>
+          )}
           <ul>
             {release.details.map((detail, index) => {
               const parts = detail.split(/(`[^`]+`)/g);

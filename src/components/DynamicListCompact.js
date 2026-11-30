@@ -1,5 +1,5 @@
 // This file is part of midnight-docs.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // You may not use this file except in compliance with the License.
@@ -19,13 +19,122 @@ import { useLocation } from '@docusaurus/router';
 // elements is used to assign a numeric `id`.
 const releases = [
   {
-  version: '0.30.0',
-  compactVersion: '0.22.0',
+  version: '0.36.1',
+  compactVersion: '0.28.0',
   status: 'LATEST',
-  date: '17 March 2026',
-  summary: 'Summary of Release 0.30.0',
+  date: '11 November 2026',
+  summary: 'Patch release: fixes key generation for circuits using JubjubScalar or JubjubPoint, and an internal compiler error with deserialized Boolean values',
   details: [],
   artifacts: [],
+  link: '/relnotes/compact/toolchain-0.36.1',
+},
+  {
+  version: '0.36.0',
+  compactVersion: '0.28.0',
+  status: 'SUPPORTED',
+  date: '4 November 2026',
+  summary: 'First toolchain release for Mainnet, Preview, and Preprod on ledger 9: ZKIR version 3 is the only backend, `--feature-zkir-v3` is removed, and circuits in a contract type cannot be `pure`',
+  details: [
+    'Targets ledger 9, which runs on Mainnet after the ledger 9 network upgrade, on Preview, and on Preprod since 9 November 2026',
+    'Language version 0.28.0 and Compact runtime 0.21.0; compiled contracts require `@midnight-ntwrk/compact-runtime` 0.21.x',
+    'The compiler always generates ZKIR version 3; passing `--feature-zkir-v3` is now an error (breaking)',
+    'Circuits declared in a contract type cannot be `pure`, and the arguments of every cross-contract call must be disclosed (breaking)',
+    'Purity is removed from the Compact runtime cross-contract API (breaking)',
+    'Recompiling a contract whose verifier keys are ZKIR version 2 changes its keys; give the deployed contract the new keys through its maintenance authority, or redeploy it (breaking)',
+    'Contracts that make cross-contract calls must be recompiled and their keys replaced, and callers and callees upgraded together (breaking)',
+    'Fixes several compiler internal errors and Compact runtime defects',
+  ],
+  artifacts: [
+    { name: 'GitHub release', url: 'https://github.com/LFDT-Minokawa/compact/releases/tag/compactc-v0.36.0' },
+  ],
+  link: '/relnotes/compact/toolchain-0.36.0',
+},
+  {
+  version: '0.35.0',
+  compactVersion: '0.27.0',
+  status: 'UNSUPPORTED',
+  date: '29 September 2026',
+  summary: 'Release for ledger 9: SHA-512 support, `kernel.caller()`, and breaking changes to the cross-contract call runtime API; ledger 9 runs on Mainnet, Preview, and Preprod',
+  details: [
+    'Targets ledger 9 (`ledger-9.1.0.0-rc.3`). Ledger 9 runs on Mainnet, Preview, and Preprod; their toolchain is 0.36.1',
+    'Language version 0.27.0 and Compact runtime 0.20.0; compiled contracts require `@midnight-ntwrk/compact-runtime` 0.20.x',
+    'With `--feature-zkir-v3`: the `sha512` hash circuit',
+    'New `kernel.caller()` ledger operation and `PublicAddress` type; read the caller only where the call is known to come from a contract',
+    'Breaking changes to the Compact runtime cross-contract call API, including `createCircuitContext` and `crossContractCall`',
+    '`jubjubSchnorrVerify` and `secp256k1EcdsaVerify` fail an assertion when the public key is the identity point',
+    '`compactc --version` prints the commit and date after the version; `contract-info.json` gains a `compiler-commit` field',
+  ],
+  artifacts: [
+    { name: 'GitHub release', url: 'https://github.com/midnightntwrk/compact/releases/tag/compactc-v0.35.0' },
+  ],
+  link: '/relnotes/compact/toolchain-0.35.0',
+},
+  {
+  version: '0.34.0',
+  compactVersion: '0.26.0',
+  status: 'UNSUPPORTED',
+  date: '25 August 2026',
+  summary: 'Major release for ledger 9: cross-contract calls, events, Compact value serialization, ZKIR v3; ledger 9 runs on Mainnet, Preview, and Preprod',
+  details: [
+    'Builds on 0.33.0: ledger version 9, cross-contract calls, events, serialization of Compact values, ZKIR version 3',
+    'Cross-contract callees can perform shielded (Zswap) coin operations',
+    'Language version 0.26.0 and Compact runtime 0.19.0',
+    'Targets ledger 9, which runs on Mainnet, Preview, and Preprod; all three use toolchain 0.36.1',
+  ],
+  artifacts: [
+    { name: 'GitHub release', url: 'https://github.com/midnightntwrk/compact/releases/tag/compactc-v0.34.0' },
+  ],
+  link: '/relnotes/compact/toolchain-0.34.0',
+},
+  {
+  version: '0.31.1',
+  compactVersion: '0.23.0',
+  status: 'SUPPORTED',
+  date: '25 June 2026',
+  summary: 'Patch release fixing code generation for certain casts; language 0.23.0 and runtime 0.16.0 unchanged',
+  details: [
+    'Fixed code generation for certain unsigned downcasts',
+    'Language version 0.23.0 and Compact runtime 0.16.0 unchanged; compiles against the same runtime as 0.31.0',
+    'Toolchain version for ledger 8. Preprod used it until its ledger 9 upgrade on 9 November 2026',
+  ],
+  artifacts: [
+    { name: 'GitHub release', url: 'https://github.com/midnightntwrk/compact/releases/tag/compactc-v0.31.1' },
+  ],
+  link: '/relnotes/compact/toolchain-0.31.1',
+},
+  {
+  version: '0.31.0',
+  compactVersion: '0.23.0',
+  status: 'UNSUPPORTED',
+  date: '29 April 2026',
+  summary: 'Workarounds for erroneous proof failures in untaken branches, generic for-loop bounds, ledger layout in contract-info.json',
+  details: [
+    'Operations in untaken conditional branches can no longer fail during proof construction (may increase circuit size)',
+    '`for` loop iteration bounds can be generic parameters',
+    '`contract-info.json` describes the public ledger state',
+    'Language reference brought up to date with language version 0.23.0',
+  ],
+  artifacts: [
+    { name: 'GitHub release', url: 'https://github.com/midnightntwrk/compact/releases/tag/compactc-v0.31.0' },
+  ],
+  link: '/relnotes/compact/toolchain-0.31.0',
+},
+  {
+  version: '0.30.0',
+  compactVersion: '0.22.0',
+  status: 'UNSUPPORTED',
+  date: '17 March 2026',
+  summary: 'Targets ledger 8.0; new compiler flags, JubjubPoint rename, module search order',
+  details: [
+    'Targets Midnight ledger version 8.0',
+    'Compiler supports `--ledger-version` and `--runtime-version`; compiler and fixup tool support `--compact-path` and `--trace-search`',
+    'Standard library `NativePoint` renamed to `JubjubPoint`',
+    '`persistentHash` and `persistentCommit` on JavaScript opaque values are a compiler error',
+    'New search order for include files and imported modules',
+  ],
+  artifacts: [
+    { name: 'GitHub release', url: 'https://github.com/midnightntwrk/compact/releases/tag/compactc-v0.30.0' },
+  ],
   link: '/relnotes/compact/toolchain-0.30.0',
 },
   {
@@ -209,8 +318,9 @@ const versions = ['All', ...sortedVersions];
 // Extract unique statuses and keep "All" at the top
 const sortedStatuses = ['All', ...new Set(releases.map(release => release.status))];
 
-// Set latest version as default if releases exist
-const latestVersion = sortedVersions.length > 0 ? sortedVersions[0] : 'All';
+// Open on the release marked LATEST. Without one, open on the highest version.
+const latestRelease = releases.find(release => release.status === 'LATEST');
+const latestVersion = latestRelease?.version ?? (sortedVersions.length > 0 ? sortedVersions[0] : 'All');
 
 // Helper to determine version prefix from pathname
 function getVersionPrefix(pathname) {
@@ -342,6 +452,28 @@ const DynamicListWithDropdownFilters = () => {
 
           {/* Summary */}
           <h4 style={{ marginBottom: '0.5rem', fontWeight: 'bold' }}>Summary</h4>
+          {/* One-line summary. Placeholders such as "Summary of Release 1.0.0" stay hidden. */}
+          {release.summary && !/^Summary of (Release |v)?\d/.test(release.summary) && (
+            <p>
+              {release.summary.split(/(`[^`]+`)/g).map((part, i) =>
+                part.startsWith('`') && part.endsWith('`') ? (
+                  <code
+                    key={i}
+                    style={{
+                      background: 'var(--ifm-code-background)',
+                      color: 'var(--ifm-code-color)',
+                      padding: '0.2rem 0.4rem',
+                      borderRadius: '4px',
+                    }}
+                  >
+                    {part.slice(1, -1)}
+                  </code>
+                ) : (
+                  part
+                )
+              )}
+            </p>
+          )}
           <ul>
             {release.details.map((detail, index) => {
               const parts = detail.split(/(`[^`]+`)/g);

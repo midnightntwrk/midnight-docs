@@ -1,36 +1,27 @@
 ---
 SPDX-License-Identifier: Apache-2.0
-copyright: This file is part of midnight-docs. Copyright (C) 2025 Midnight Foundation. Licensed under the Apache License, Version 2.0 (the "License"); You may not use this file except in compliance with the License. You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2.0 Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations under the License.
-title: RPC Interface
-sidebar_label: RPC Interface
-description: A reference on RPC interface.
+copyright: This file is part of midnight-docs. Copyright (C) Midnight Foundation. Licensed under the Apache License, Version 2.0 (the "License"); You may not use this file except in compliance with the License. You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2.0 Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations under the License.
+title: RPC interface
+sidebar_label: RPC interface
+description: A reference on the RPC interface.
 keywords: [node]
 ---
 
-# RPC (Remote Procedure Calls) Interface
+# RPC interface
 
-The RPC layer allows external clients (e.g., DApps, wallets, explorers, or services) to interact with a running Midnight node over HTTP/HTTPS or WebSocket connections. In Midnight, RPCs follow the JSON-RPC standard and expose methods for:
+The Remote Procedure Call (RPC) layer lets external clients, such as dApps, wallets, explorers, and services, interact with a running Midnight node over HTTP/HTTPS or WebSocket connections.
 
-* Submitting transactions (triggering state transitions)
-* Querying contract state (on-chain)
-* Fetching auxiliary data (off-chain or metadata)
+In Midnight, RPCs follow the JSON-RPC standard and expose methods for:
+
+* Submitting transactions, which trigger state transitions
+* Querying on-chain contract state
+* Fetching auxiliary data, such as off-chain values or metadata
 
 These methods form the interface for building tools and applications on top of Midnight.
 
-### Core RPC Methods
+### Core RPC methods
 
-Midnight nodes expose a set of custom RPC methods focused on ledger state, contract state, and system information. Key methods include:
-
-```rust
-#[method(name = "midnight_jsonContractState")]
-fn get_json_state(
-    &self,
-    contract_address: String,
-    at: Option<BlockHash>,
-) -> Result<String, StateRpcError>;
-```
-
-Returns the JSON-encoded state of a given smart contract.
+Midnight nodes expose the following custom RPC methods in the `midnight_` namespace. They return contract state, ledger state roots, and version information. The optional `at` parameter is a block hash. If you omit it, the query runs against the node's best block, which might not be final yet.
 
 ```rust
 #[method(name = "midnight_contractState")]
@@ -41,77 +32,65 @@ fn get_state(
 ) -> Result<String, StateRpcError>;
 ```
 
-Returns the raw (binary-encoded) contract state at a specific block (or latest).
+Returns the state of a deployed smart contract as a hex-encoded string. Pass the contract address as a hex string without the `0x` prefix.
 
 ```rust
-#[method(name = "midnight_unclaimedAmount")]
-fn get_unclaimed_amount(
-    &self,
-    beneficiary: String,
-    at: Option<BlockHash>,
-) -> Result<u128, StateRpcError>;
+#[method(name = "midnight_zswapStateRoot")]
+fn get_zswap_state_root(&self, at: Option<BlockHash>) -> Result<Vec<u8>, StateRpcError>;
 ```
 
-Fetches the amount of unclaimed tokens or rewards for a beneficiary address.
+Returns the Merkle root of the Zswap coin commitment tree as an array of bytes.
 
 ```rust
-#[method(name = "midnight_zswapChainState")]
-fn get_zswap_chain_state(
-    &self,
-    contract_address: String,
-    at: Option<BlockHash>,
-) -> Result<String, StateRpcError>;
+#[method(name = "midnight_ledgerStateRoot")]
+fn get_ledger_state_root(&self, at: Option<BlockHash>) -> Result<Vec<u8>, StateRpcError>;
 ```
 
-Returns the current ZSwap chain state for a contract—used for zero-knowledge state rollups.
+Returns the root of the ledger state as an array of bytes. The array is either a `0` byte followed by the 32-byte Merkle root hash, or a `1` byte followed by the root node itself. The second form appears when the root node is small enough to store inline, so the length can change from block to block.
 
 ```rust
 #[method(name = "midnight_apiVersions")]
 fn get_supported_api_versions(&self) -> RpcResult<Vec<u32>>;
 ```
 
-Lists all supported RPC API versions, useful for tooling compatibility checks.
+Lists all supported RPC API versions, which is useful for tooling compatibility checks.
 
 ```rust
 #[method(name = "midnight_ledgerVersion")]
 fn get_ledger_version(&self, at: Option<BlockHash>) -> Result<String, BlockRpcError>;
 ```
 
+Returns the version of the ledger that the node uses for the specified block, as a string such as `=8.1.2`. The value comes from the node's build, so for older blocks it can be newer than the version the network ran at the time.
 
-Provides a snapshot of the ledger’s full state at the specified block.
+### Polkadot SDK RPC support
 
-### Polkadot SDK RPC Support
-
-Midnight also supports the default Polkadot SDK RPC methods, such as:
+Midnight also supports default Polkadot SDK RPC methods, including:
 
 * `system_health`
-
 * `chain_getBlock`
-
 * `state_getStorage`
+* `rpc_methods`, which returns a list of all supported RPC endpoints.
 
-* `rpc_methods` – returns a list of all supported RPC endpoints. NOTE: some RPC methods don't currently appear in the https://polkadot.js.org/ webapp but you will see them here.
-
-You can call `rpc_methods` at any time to dynamically retrieve the full list of methods exposed by your node.
+You can call `rpc_methods` at any time to retrieve the full list of methods exposed by your node.
 
 :::note
-A mostly up-to-date reference list of general polkadot-sdk RPC methods is also available [here](https://polkadot.js.org/docs/substrate/rpc/). Midnight at any time has some overlap of implemented methods with this list.
+Some RPC methods exposed by Midnight might not appear in the [Polkadot JS web app](https://polkadot.js.org/). For a general reference, see the [Polkadot SDK RPC method documentation](https://polkadot.js.org/docs/substrate/rpc/). Midnight implementations overlap with this list, but support can differ by node version and configuration.
 :::
 
 ### Partnerchain RPCs
 
-Midnight exposes partnerchain-specific RPC methods, especially relevant for block producers and sidechain integration. These methods are designed to query consensus signals, relay finality info, or coordinate between chains.
+Midnight exposes partnerchain-specific RPC methods, especially for block producers and sidechain integration. These methods query consensus signals, relay finality information, and coordinate between chains.
 
-### Security Note for Block Producers
+### Security note for block producers
 
 :::warning
 Not all RPC methods are safe to expose on public or production nodes.
 :::
 
-If you’re running a block-producing node, be cautious about which RPC endpoints are enabled. Some methods may leak sensitive data or expose performance risks.
+If you run a block-producing node, be cautious about which RPC endpoints you enable. Some methods can leak sensitive data or increase performance risk.
 
 To minimize risk:
 * Use the `--rpc-methods Safe` flag to limit exposed methods to a safer subset.
-* **Avoid** using `--rpc-external` unless absolutely necessary, as it exposes RPC interfaces to external networks.
+* Avoid using `--rpc-external` unless absolutely necessary, as it exposes RPC interfaces to external networks.
 
-Always review your node’s RPC configuration to ensure it aligns with your intended threat model and operational role (e.g., validator vs. observer).
+Always review your node’s RPC configuration to ensure it aligns with your threat model and operational role (for example, validator vs. observer).

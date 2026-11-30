@@ -15,21 +15,40 @@ import Step, { StepsProvider } from "@site/src/components/Step/Step";
 
 Learn how to resolve version compatibility issues between Midnight components that cause build failures and runtime errors.
 
-## Understand the cause of version mismatches
+## What causes version mismatches?
 
 Midnight consists of multiple components that must work together in compatible versions:
 
 - **Compact toolchain**: Binaries, compiler, and formatter
-- **Runtime libraries**: `@midnight-ntwrk/compact-runtime`, `@midnight-ntwrk/ledger-v8`, and related packages
-- **JavaScript libraries**: `@midnight-ntwrk/midnight-js-contracts`, `@midnight-ntwrk/dapp-connector-api`, `@midnight-ntwrk/wallet-sdk-facade`, and related packages
+- **Runtime libraries**: `@midnight-ntwrk/compact-runtime`, `@midnightntwrk/ledger-v9`, `@midnightntwrk/onchain-runtime-v4`, and related packages
+- **JavaScript libraries**: `@midnight-ntwrk/midnight-js` (barrel package), `@midnight-ntwrk/dapp-connector-api`, `@midnightntwrk/wallet-sdk`, and related packages
 - **Proof server**: Zero-knowledge proof generation service
 - **Indexer**: GraphQL API for querying blockchain data (optional)
 
 When these components are out of sync, you may encounter build errors, deployment failures, or runtime issues.
 
 :::info Check the compatibility matrix
-Always refer to the official [release compatibility matrix](/relnotes/support-matrix) to verify which versions work together.
+Always refer to the official [release compatibility matrix](../relnotes/support-matrix) to verify which versions work together.
 :::
+
+## Recognize a compiler and runtime mismatch
+
+Each Compact toolchain release expects one version of `@midnight-ntwrk/compact-runtime`. A compiled contract checks the installed runtime when it loads. If the versions don't match, importing the contract throws an error like this:
+
+```text
+CompactError: Version mismatch: compiled code expects 0.21.0, runtime is 0.16.0
+```
+
+The version after `expects` is the runtime that your toolchain needs. The version after `runtime is` is the runtime installed in `node_modules`. To fix it, recompile with the toolchain in the compatibility matrix. If your toolchain is already the one in the matrix, install the runtime that it expects.
+
+| Compact toolchain | Compact runtime it expects |
+|-------------------|----------------------------|
+| 0.36.1            | 0.21.0                     |
+| 0.35.0            | 0.20.0                     |
+| 0.34.0            | 0.19.0                     |
+| 0.31.1            | 0.16.0                     |
+
+Mainnet, Preview, and Preprod run ledger 9. Use Compact toolchain 0.36.1 with Compact runtime 0.21.0, as the [compatibility matrix](../relnotes/support-matrix) lists. If the error says the compiled code expects 0.16.0, a Compact toolchain 0.31.x compiled the contract for ledger 8. Recompile it with 0.36.1. Recompiling changes a contract's verifier keys, so for a contract that's already deployed, read [Recompiling a contract changes its verifier keys](../relnotes/ledger-9#recompiling-a-contract-changes-its-verifier-keys) first.
 
 ## Check your current versions
 
@@ -42,10 +61,10 @@ Before fixing version mismatches, identify which components are currently instal
 ### Check the compiler version
 
 ```bash
-compact --version
+compact compile --version
 ```
 
-Compare the output with the [compatibility matrix](/relnotes/support-matrix).
+Compare the output with the Compact toolchain version in the [compatibility matrix](../relnotes/support-matrix). To check the Compact devtools version, run `compact --version`.
 
 </Step>
 
@@ -57,8 +76,8 @@ Run these commands to check the installed versions of runtime packages:
 
 ```bash
 npm list @midnight-ntwrk/compact-runtime
-npm list @midnight-ntwrk/ledger
-npm list @midnight-ntwrk/zswap
+npm list @midnightntwrk/ledger-v9
+npm list @midnightntwrk/onchain-runtime-v4
 ```
 
 Verify that all runtime packages use compatible version numbers as specified in the compatibility matrix.
@@ -84,7 +103,7 @@ Look for version information in the startup logs.
 
 ### Compare versions with the compatibility matrix
 
-Review the [release compatibility matrix](/relnotes/support-matrix) and verify your versions are compatible. Note any components that do not match the recommended versions.
+Review the [release compatibility matrix](../relnotes/support-matrix) and verify your versions are compatible. Note any components that do not match the recommended versions.
 
 </Step>
 
@@ -100,7 +119,7 @@ After identifying version mismatches, update all components to compatible versio
 
 ### Consult the compatibility matrix
 
-Review the [release compatibility matrix](/relnotes/support-matrix) to identify the correct versions for your components:
+Review the [release compatibility matrix](../relnotes/support-matrix) to identify the correct versions for your components:
 
 - Compact toolchain.
 - Runtime libraries.
@@ -120,12 +139,20 @@ Update your `package.json` with compatible versions from the matrix:
 {
   "dependencies": {
     "@midnight-ntwrk/compact-runtime": "x.x.x",
-    "@midnight-ntwrk/ledger": "x.x.x",
-    "@midnight-ntwrk/zswap": "x.x.x",
-    "@midnight-ntwrk/wallet": "x.x.x"
+    "@midnightntwrk/ledger-v9": "x.x.x",
+    "@midnightntwrk/onchain-runtime-v4": "x.x.x",
+    "@midnightntwrk/wallet-sdk": "x.x.x"
   }
 }
 ```
+
+The matrix doesn't list `@midnightntwrk/ledger-v9`. Use the version that your Midnight.js release depends on. For example, this command shows that Midnight.js 5.0.1 pins `@midnightntwrk/ledger-v9` 1.0.2 and `@midnight-ntwrk/compact-runtime` 0.21.0:
+
+```bash
+npm view @midnight-ntwrk/midnight-js-protocol@5.0.1 dependencies
+```
+
+The output also lists `@midnightntwrk/ledger-v8`, `@midnight-ntwrk/onchain-runtime-v3`, and `compact-runtime-ledger8` (an alias for `@midnight-ntwrk/compact-runtime` 0.16.0). Midnight.js keeps these to read data from the ledger 8 era. Ignore them when you pick versions, and don't install compact-runtime 0.16.0 for a ledger 9 contract.
 
 Install the updated packages:
 
@@ -155,12 +182,18 @@ docker-compose up -d
 
 ### Update the compiler
 
-Download and install the compatible compiler version from the [Compact releases](https://github.com/midnightntwrk/compact/releases).
+Install the Compact toolchain version listed in the [compatibility matrix](../relnotes/support-matrix). Replace `x.x.x` with that version:
+
+```bash
+compact update x.x.x
+```
+
+The command installs that version of the compiler and sets it as the default. A bare `compact update` installs the newest release, which can be newer than the version in the matrix.
 
 Verify installation:
 
 ```bash
-compact --version
+compact compile --version
 ```
 
 </Step>
@@ -203,7 +236,7 @@ In your `package.json`, specify exact versions without range operators such as `
 {
   "dependencies": {
     "@midnight-ntwrk/compact-runtime": "x.x.x",
-    "@midnight-ntwrk/ledger": "x.x.x"
+    "@midnightntwrk/ledger-v9": "x.x.x"
   }
 }
 ```
@@ -294,7 +327,7 @@ When using Windows Subsystem for Linux (WSL), use native WSL paths rather than W
 cd /home/username/project
 
 # Verify compiler access
-compact --version
+compact compile --version
 ```
 
 </TabItem>
@@ -311,11 +344,11 @@ echo "=== Midnight Version Check ==="
 echo ""
 
 echo "Compiler:"
-compact --version || echo "❌ Compiler not found"
+compact compile --version || echo "❌ Compiler not found"
 echo ""
 
 echo "Runtime packages:"
-npm list --depth=0 | grep @midnight-ntwrk || echo "❌ No Midnight packages found"
+npm list --depth=0 | grep -E '@midnight-?ntwrk' || echo "❌ No Midnight packages found"
 echo ""
 
 echo "Node.js:"

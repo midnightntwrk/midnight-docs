@@ -1,5 +1,5 @@
 // This file is part of midnight-docs.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // You may not use this file except in compliance with the License.
@@ -17,9 +17,70 @@ import { useLocation } from '@docusaurus/router';
 
 const releases = [
   {
-    id: 1,
-    version: '0.4.0',
+    version: '0.5.3',
     status: 'LATEST',
+    date: '29 September 2026',
+    summary: 'Maintenance release: toolchain installs no longer need unzip, and running compact update again repairs a failed install.',
+    details: [
+      '`compact update` unpacks toolchain archives itself, so installing a toolchain no longer needs `unzip`.',
+      'Running `compact update <version>` again after a failed install now reinstalls that version instead of reporting `already installed` and failing.',
+      '`compact` no longer sets a missing compiler as the default, and commands that find a broken default now print the `compact update <version>` command that repairs it.',
+      '`compact update` deletes an unreadable toolchain archive and downloads it once more instead of failing on every retry.',
+      '`--help` output wraps to the width of your terminal.',
+      'Known issue: with toolchain 0.22.0 or 0.23.0 installed by 0.5.3, `include "std";` fails to compile. Use `import CompactStandardLibrary;` instead.',
+    ],
+    artifacts: [
+      { name: 'Compact developer tools', url: 'https://github.com/midnightntwrk/compact/releases/tag/compact-v0.5.3' }
+    ],
+    link: '/relnotes/compact-tools/compact-tools-0-5-3',
+  },
+  {
+    version: '0.5.2',
+    status: 'SUPPORTED',
+    date: '18 August 2026',
+    summary: 'Maintenance release: compact compile --help shows the full compiler help.',
+    details: [
+      '`compact compile --help` now forwards to the underlying `compactc`, so the help output lists every flag the selected compiler accepts, including `--feature-zkir-v3`.',
+      'Update an existing installation with `compact self update`.',
+    ],
+    artifacts: [
+      { name: 'Compact developer tools', url: 'https://github.com/midnightntwrk/compact/releases/tag/compact-v0.5.2' }
+    ],
+    link: '/relnotes/compact-tools/compact-tools-0-5-2',
+  },
+  {
+    version: '0.5.1',
+    status: 'SUPPORTED',
+    date: '25 March 2026',
+    summary: 'Adds native ARM64 Linux binaries, fixing the zkir SIGILL crash in ARM Docker environments.',
+    details: [
+      'Release artifacts now include an `aarch64-unknown-linux-musl` build, so ARM Docker environments no longer emulate the x64 binaries.',
+      'Fixes the zkir `SIGILL` crash reported when running under emulation on ARM hosts.',
+      'No functional changes to the CLI itself.',
+    ],
+    artifacts: [
+      { name: 'Compact developer tools', url: 'https://github.com/midnightntwrk/compact/releases/tag/compact-v0.5.1' }
+    ],
+    link: '/relnotes/compact-tools/compact-tools-0-5-1',
+  },
+  {
+    version: '0.5.0',
+    status: 'SUPPORTED',
+    date: '17 March 2026',
+    summary: 'Usability release: subcommand abbreviations and partial version numbers for update.',
+    details: [
+      'Subcommands accept official aliases such as `fmt` for `format` and `fx` for `fixup`, plus any unambiguous prefix.',
+      '`compact update` accepts partial version numbers, so `compact update 0.30` installs the latest 0.30.x toolchain.',
+      'Known issue: no aarch64 Linux build, so zkir crashes with `SIGILL` in ARM Docker environments; fixed in 0.5.1.',
+    ],
+    artifacts: [
+      { name: 'Compact developer tools', url: 'https://github.com/midnightntwrk/compact/releases/tag/compact-v0.5.0' }
+    ],
+    link: '/relnotes/compact-tools/compact-tools-0-5-0',
+  },
+  {
+    version: '0.4.0',
+    status: 'SUPPORTED',
     date: '21 January 2026',
     summary: 'Summary of Release 0.4.0',
     details: [
@@ -34,7 +95,6 @@ const releases = [
     link: '/relnotes/compact-tools/compact-tools-0-4-0',
   },
   {
-    id: 2,
     version: '0.3.0',
     status: 'UNSUPPORTED',
     date: '5 December 2025',
@@ -48,7 +108,6 @@ const releases = [
     link: '/relnotes/compact-tools/compact-tools-0-3-0',
   },
   {
-    id: 3,
     version: '0.2.0',
     status: 'UNSUPPORTED',
     date: '15 August 2025',
@@ -63,7 +122,6 @@ const releases = [
     link: '/relnotes/compact-tools/compact-tools-0-2-0',
   },
   {
-    id: 4,
     version: '0.1.0',
     status: 'UNSUPPORTED',
     date: '31 July 2025',
@@ -78,6 +136,10 @@ const releases = [
   },
 ];
 
+releases.forEach((release, index) => {
+  release.id = index + 1;
+});
+
 // Sort versions (latest first)
 const sortedVersions = releases
   .map(release => release.version)
@@ -88,8 +150,9 @@ const versions = ['All', ...sortedVersions];
 // Extract unique statuses and keep "All" at the top
 const sortedStatuses = ['All', ...new Set(releases.map(release => release.status))];
 
-// Set latest version as default if releases exist
-const latestVersion = sortedVersions.length > 0 ? sortedVersions[0] : 'All';
+// Open on the release marked LATEST. Without one, open on the highest version.
+const latestRelease = releases.find(release => release.status === 'LATEST');
+const latestVersion = latestRelease?.version ?? (sortedVersions.length > 0 ? sortedVersions[0] : 'All');
 
 // Helper to determine version prefix from pathname
 function getVersionPrefix(pathname) {
@@ -216,6 +279,28 @@ const DynamicListWithDropdownFilters = () => {
 
           {/* Summary */}
           <h4 style={{ marginBottom: '0.5rem', fontWeight: 'bold' }}>Summary</h4>
+          {/* One-line summary. Placeholders such as "Summary of Release 1.0.0" stay hidden. */}
+          {release.summary && !/^Summary of (Release |v)?\d/.test(release.summary) && (
+            <p>
+              {release.summary.split(/(`[^`]+`)/g).map((part, i) =>
+                part.startsWith('`') && part.endsWith('`') ? (
+                  <code
+                    key={i}
+                    style={{
+                      background: 'var(--ifm-code-background)',
+                      color: 'var(--ifm-code-color)',
+                      padding: '0.2rem 0.4rem',
+                      borderRadius: '4px',
+                    }}
+                  >
+                    {part.slice(1, -1)}
+                  </code>
+                ) : (
+                  part
+                )
+              )}
+            </p>
+          )}
           <ul>
             {release.details.map((detail, index) => {
               const parts = detail.split(/(`[^`]+`)/g);

@@ -1,4 +1,4 @@
-[**@midnight-ntwrk/compact-runtime v0.15.0**](../README.md)
+[**@midnight-ntwrk/compact-runtime v0.21.0**](../README.md)
 
 ***
 
@@ -134,12 +134,12 @@ toString(compact?): string;
 ### type()
 
 ```ts
-type(): "cell" | "map" | "array" | "null" | "boundedMerkleTree";
+type(): "null" | "cell" | "map" | "array" | "boundedMerkleTree";
 ```
 
 #### Returns
 
-`"cell"` \| `"map"` \| `"array"` \| `"null"` \| `"boundedMerkleTree"`
+`"null"` \| `"cell"` \| `"map"` \| `"array"` \| `"boundedMerkleTree"`
 
 ***
 

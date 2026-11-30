@@ -1,43 +1,86 @@
 # Detailed API reference
 
-## Structs
+## Top-level exports and native types and functions
+
+Exporting a type or circuit from the top level of a contract makes its
+definition visible and usable from the contract's TypeScript API.  Exporting a
+circuit from the top level of a contract additionally makes it one of the
+contract's endpoints for on-chain transactions.
+
+Many of the the types and functions defined in the standard library are
+**native** types and functions.  These are ones that have special handling of
+some kind in the Compact compiler.  As a consequence of this special handling,
+they cannot currently be exported from the top level of a contract.
+
+It is a compiler error to try to export these types and functions.
+
+You can, however, export type aliases for native types and export circuits that
+wrap native functions.  For example:
+
+```compact
+import { JubjubPoint as nativeJubjubPoint, ecAdd as nativeEcAdd } from CompactStandardLibrary;
+
+export type JubjubPoint = nativeJubjubPoint;
+
+export pure circuit ecAdd(a: JubjubPoint, b: JubjubPoint): JubjubPoint {
+  return nativeEcAdd(a, b);
+}
+```
+
+The generated TypeScript API will include definitions for `JubjubPoint` and
+`ecAdd`.  Note that the standard library's `ecAdd` is polymorphic (it works with
+other curve types besides Jubjub) but the exported version only works for
+`JubjubPoint`.
+
+## Structure types
 
 ### `Maybe`
 
-Encapsulates an optionally present value. If `isSome` is `false`, `value`
+Encapsulates an optionally present value. If `is_some` is `false`, `value`
 should be `default<T>` by convention.
 
 ```compact
 struct Maybe<T> {
-  isSome: Boolean;
+  is_some: Boolean;
   value: T;
 }
 ```
 
 ### `Either`
 
-Disjoint union of `A` and `B`. Iff `isLeft` if `true`, `left` should be
+Disjoint union of `A` and `B`. Iff `is_left` is `true`, `left` should be
 populated, otherwise `right`. The other should be `default< >` by convention.
 
 ```compact
 struct Either<A, B> {
-  isLeft: Boolean;
+  is_left: Boolean;
   left: A;
   right: B;
 }
 ```
 
-### `NativePoint`
+### `JubjubSchnorrSignature`
 
-A point on the proof systems embedded curve, in affine coordinates.
-
-Only outputs of elliptic curve operations are actually guaranteed to lie on the
-curve.
+A Schnorr signature over the JubJub embedded curve. Contains an announcement
+point and a scalar response, used with [`jubjubSchnorrVerify`](#jubjubschnorrverify).
 
 ```compact
-struct NativePoint {
-  x: Field;
-  y: Field;
+struct JubjubSchnorrSignature {
+  announcement: JubjubPoint;
+  response: Field;
+}
+```
+
+### `Secp256k1EcdsaSignature`
+
+An ECDSA signature over the secp256k1 curve, used with
+[`secp256k1EcdsaVerify`](#secp256k1ecdsaverify). The `r` and `s` components are
+`Secp256k1Scalar`s.
+
+```compact
+struct Secp256k1EcdsaSignature {
+  r: Secp256k1Scalar;
+  s: Secp256k1Scalar;
 }
 ```
 
@@ -57,7 +100,7 @@ the root of the sibling node. Primarily used in [`MerkleTreePath`](#merkletreepa
 ```compact
 struct MerkleTreePathEntry {
   sibling: MerkleTreeDigest;
-  goesLeft: Boolean;
+  goes_left: Boolean;
 }
 ```
 
@@ -114,7 +157,7 @@ The description of an existing shielded coin in the ledger, ready to be spent.
 
 Used in:
 - [`sendShielded`](#sendshielded)
-- [`mergeCoin`](#mergeCoin)
+- [`mergeCoin`](#mergecoin)
 - [`mergeCoinImmediate`](#mergecoinimmediate)
 - [`createZswapInput`](#createzswapinput)
 
@@ -123,7 +166,7 @@ struct QualifiedShieldedCoinInfo {
   nonce: Bytes<32>;
   color: Bytes<32>;
   value: Uint<128>;
-  mtIndex: Uint<64>;
+  mt_index: Uint<64>;
 }
 ```
 
@@ -159,7 +202,190 @@ and [`mintUnshieldedToken`](#mintunshieldedtoken).
 struct UserAddress { bytes: Bytes<32>; }
 ```
 
-## Circuits
+## Type aliases
+
+### `PublicAddress`
+
+Either a contract's address or a user's address.  This is the recipient type
+used by the unshielded token operations.
+
+```compact
+type PublicAddress = Either<ContractAddress, UserAddress>;
+```
+
+## Ledger fields
+
+### `kernel`
+
+The standard library exports a single ledger field, `kernel`, of the built-in
+`Kernel` ledger ADT.  It provides the contract's view of the chain: its own
+address, its caller, its unshielded balances, the current block time, and the
+operations that claim Zswap and unshielded effects.  Its operations are
+documented in [Ledger data types](../../ledger-adt.mdx).
+
+```compact
+export ledger kernel: Kernel;
+```
+
+Several circuits below are defined in terms of it, for example
+`right<ZswapCoinPublicKey, ContractAddress>(kernel.self())` to name the current
+contract as a recipient.
+
+## Events
+
+Events are struct types that can be emitted using an `emit` operation.
+
+### `ShieldedSpend`
+
+Shielded coin consumed, new coin created for a user recipient.
+
+Serialized size is 32.
+
+```compact
+struct ShieldedSpend {
+  nullifier: Bytes<32> // indexed
+}
+```
+
+### `ShieldedReceive`
+
+A contract accepts an incoming shielded coin.
+
+`contractAddress` set when received by a contract, absent for user recipients.
+
+ Serialized size is 578.
+
+```compact
+struct ShieldedReceive {
+  commitment: Bytes<32>, // indexed
+  ciphertext: Maybe<Bytes<512>>,
+  contractAddress: Maybe<Bytes<32>>
+}
+```
+
+### `ShieldedMint`
+
+New shielded tokens created.
+
+`tokenType` derived by the consumer from `domainSep` + `ContractLog.address`.
+
+ Serialized size is 81.
+ 
+```compact
+struct ShieldedMint {
+  commitment: Bytes<32>, // indexed
+  domainSep: Bytes<32>, // indexed
+  amount: Maybe<Uint<128>>
+}
+```
+
+### `ShieldedBurn`
+
+Shielded coin sent to the burn address.
+
+Supply tracking — tokens permanently removed from circulation.
+
+Serialized size is 49.
+ 
+```compact
+struct ShieldedBurn {
+  nullifier: Bytes<32>, // indexed
+  amount: Maybe<Uint<128>>
+}
+```
+
+### `UnshieldedSpend`
+
+Public token sent from a sender.
+
+Serialized size is 145.
+
+```compact
+struct UnshieldedSpend {
+  sender: Either<ZswapCoinPublicKey, ContractAddress>, // indexed
+  domainSep: Bytes<32>, // indexed
+  tokenType: Bytes<32>, // indexed
+  amount: Uint<128>
+}
+```
+
+### `UnshieldedReceive`
+
+Public token sent to a recipient.
+
+Serialized size is 145.
+
+```compact
+struct UnshieldedReceive {
+  recipient: Either<ZswapCoinPublicKey, ContractAddress>, // indexed
+  domainSep: Bytes<32>, // indexed
+  tokenType: Bytes<32>, // indexed
+  amount: Uint<128>
+}
+```
+
+### `UnshieldedMint`
+
+New unshielded tokens created.
+
+Serialized size is 80.
+
+```compact
+struct UnshieldedMint {
+  domainSep: Bytes<32>, // indexed
+  tokenType: Bytes<32>, // indexed
+  amount: Uint<128>
+}
+```
+
+### `UnshieldedBurn`
+
+Unshielded coin sent to the burn address.
+
+Serialized size is 113.
+
+```compact
+struct UnshieldedBurn {
+  sender: Either<ZswapCoinPublicKey, ContractAddress>, // indexed
+  tokenType: Bytes<32>, // indexed
+  amount: Uint<128>
+}
+```
+
+### `Paused`
+
+Contract operations suspended.
+
+Serialized size is 0.
+
+```compact
+struct Paused {}
+```
+
+### `Unpaused`
+
+Contract operations resumed.
+
+Serialized size is 0.
+
+```compact
+struct Unpaused {}
+```
+
+### `Misc`
+
+Miscellaneous event type.
+
+Serialized size is 288.
+
+```compact
+struct Misc {
+  name: Bytes<32>,
+  payload: Bytes<256>
+}
+```
+
+## Circuits and native types
 
 ### `some`
 
@@ -197,6 +423,8 @@ circuit right<A, B>(value: B): Either<A, B>;
 
 ### `transientHash`
 
+This is a native circuit.
+
 Builtin transient hash compression function
 
 This function is a circuit-efficient compression function from arbitrary values
@@ -215,6 +443,8 @@ circuit transientHash<T>(value: T): Field;
 ```
 
 ### `transientCommit`
+
+This is a native circuit.
 
 Builtin transient commitment function
 
@@ -237,6 +467,8 @@ circuit transientCommit<T>(value: T, rand: Field): Field;
 
 ### `persistentHash`
 
+This is a native circuit.
+
 Builtin persistent hash compression function
 
 This function is a non-circuit-optimised compression function from arbitrary values
@@ -252,6 +484,8 @@ circuit persistentHash<T>(value: T): Bytes<32>;
 ```
 
 ### `persistentCommit`
+
+This is a native circuit.
 
 Builtin persistent commitment function
 
@@ -269,6 +503,8 @@ circuit persistentCommit<T>(value: T, rand: Bytes<32>): Bytes<32>;
 
 ### `degradeToTransient`
 
+This is a native circuit.
+
 This function "degrades" the output of a [`persistentHash`](#persistenthash)
 or [`persistentCommit`](#persistentcommit) to a field element, which can then
 be used in [`transientHash`](#transienthash) or
@@ -279,6 +515,9 @@ circuit degradeToTransient(x: Bytes<32>) : Field;
 ```
 
 ### `upgradeFromTransient`
+
+This is a native circuit.
+
 This function "upgrades" a field element to the output of a
 [`persistentHash`](#persistenthash) or [`persistentCommit`](#persistentcommit).
 
@@ -287,36 +526,234 @@ circuit upgradeFromTransient(x: Field): Bytes<32>;
 
 ```
 
-### `ecAdd`
+### `keccak256`
 
-This function add two elliptic [`NativePoint`](#nativepoint)s (in multiplicative
-notation)
+This is a native circuit.
+
+This function hashes its input using the Keccak-256 algorithm.  It returns the
+32-byte digest.
 
 ```compact
-circuit ecAdd(a: NativePoint, b: NativePoint): NativePoint;
+circuit keccak256<T>(value: T): Bytes<32>;
+```
+
+### `sha512`
+
+This is a native circuit.
+
+This function hashes its input using the SHA-512 algorithm.  It returns the
+64-byte digest.
+
+```compact
+circuit sha512<T>(value: T): Bytes<64>;
+```
+
+### `JubjubPoint`
+
+This is a native type.
+
+The type of points on the embedded elliptic curve.  It represents a pair of
+affine x- and y-coordinates.  The coordinates are native `Field` (BLS12-381)
+values.
+
+### `JubjubScalar`
+
+This is a native type.
+
+The type of numeric values between 0 (inclusive) and the order of the
+prime-order subgroup of the Jubjub embedded elliptic curve (exclusive).  It is
+the type of the scalars used to multiply Jubjub curve points.
+
+The maximum value (one less that the field order) is (decimal)
+6554484396890773809930967563523245729705921265872317281365359162392183254198
+and (hexadecimal)
+0xe7db4ea6533afa906673b0101343b00a6682093ccc81082d0970e5ed6f72cb6.
+
+### `constructJubjubPoint`
+
+This is a native circuit.
+
+This function constructs a [`JubjubPoint`](#jubjubpoint) from its x- and
+y-coordinates.  Neither the standard library nor the Compact JavaScript runtime
+package will actually verify that a constructed point actually lies on the
+Jubjub curve.  The behavior of constructing or operating on an invalid Jubjub
+curve point is undefined.  You will not normally be able to construct proofs
+involving invalid Jubjub curve points.
+
+```compact
+circuit constructJubjubPoint(x: Field, y: Field): JubjubPoint;
+```
+
+### `jubjubPointX`
+
+This is a native circuit.
+
+This function extracts the x-coordinate from a [`JubjubPoint`](#jubjubpoint).
+
+```compact
+circuit jubjubPointX(pt: JubjubPoint): Field;
+```
+
+### `jubjubPointY`
+
+This is a native circuit.
+
+This function extracts the y-coordinate from a [`JubjubPoint`](#jubjubpoint).
+
+```compact
+circuit jubjubPointY(pt: JubjubPoint): Field;
+```
+
+### `Secp256k1Point`
+
+This is a native type.
+
+The type of points on the secp256k1 elliptic curve.  It represents a pair of
+affine x- and y-coordinates.  The coordinates are `Secp256k1Base` values.
+Secp256k1 points cannot be created in Compact, but they can be passed as circuit
+arguments and returned from witness functions.  The behavior of operating on an
+invalid secp256k1 curve point is undefined.  You will not normally be able to
+construct proofs involving invalid secp256k1 curve points.
+
+The (additive) identity point does not have a representation as a pair of
+coordinates.  It is represented in Compact as `default<Secp256k1Point>`.
+
+### `Secp256k1Base`
+
+This is a native type.
+
+The type of values between 0 (inclusive) and the order of the base field of the
+secp256k1 elliptic curve (exclusive).  It is the type of the affine coordinates
+of a point on that curve.
+
+The maximum value (one less than the field order) is (decimal)
+115792089237316195423570985008687907853269984665640564039457584007908834671662
+and (hexadecimal)
+0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2e.
+
+### `Secp256k1Scalar`
+
+This is a native type.
+
+The type of numeric values betwen 0 (inclusive) and the order of the secp256k1
+group (exclusive).  This is the type of the scalars used to multiply secp256k1
+curve points.
+
+The maximum value (one less than the field order) is (decimal)
+115792089237316195423570985008687907852837564279074904382605163141518161494336
+and (hexadecimal)
+0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364140.
+
+### `secp256k1PointX`
+
+This is a native circuit.
+
+This function extracts the affine x-coordinate from a
+[`Secp256k1Point`](#secp256k1point).
+
+```compact
+circuit secp256k1PointX(pt: Secp256k1Point): Secp256k1Base;
+```
+
+### `secp256k1PointY`
+
+This is a native circuit.
+
+This function extracts the affine y-coordinate from a
+[`Secp256k1Point`](#secp256k1point).
+
+```compact
+circuit secp256k1PointY(pt: Secp256k1Point): Secp256k1Base;
+```
+
+### `ecAdd`
+
+This is a native circuit.
+
+This function adds two elliptic curve points. It is polymorphic for the
+following types:
+* [`JubjubPoint`](#jubjubpoint)s
+* [`Secp256k1Point`](#secp256k1point)s.
+
+```compact
+circuit ecAdd(a: JubjubPoint, b: JubjubPoint): JubjubPoint;
+circuit ecAdd(a: Secp256k1Point, b: Secp256k1Point): Secp256k1Point;
+```
+
+### `ecNeg`
+
+This is a native circuit.
+
+This function negates an elliptic [`JubjubPoint`](#jubjubpoint). On the JubJub
+twisted Edwards curve, the negation of `(x, y)` is `(-x, y)`.
+
+```compact
+circuit ecNeg(a: JubjubPoint): JubjubPoint;
 ```
 
 ### `ecMul`
 
-This function multiplies an elliptic [`NativePoint`](#nativepoint) by a scalar
-(in multiplicative notation)
+This is a native circuit.
+
+This function multiplies an elliptic curve point by a scalar. It is polymorphic for the
+following types:
+* [`JubjubPoint`](#jubjubpoint)s
+* [`Secp256k1Point`](#secp256k1point)s.
 
 ```compact
-circuit ecMul(a: NativePoint, b: Field): NativePoint;
+circuit ecMul(a: JubjubPoint, b: JubjubScalar): JubjubPoint;
+circuit ecMul(a: Secp256k1Point, b: Secp256k1Scalar): Secp256k1Point;
 ```
 
 ### `ecMulGenerator`
 
-This function multiplies the primary group generator of the embedded curve
-by a scalar (in multiplicative notation)
+This is a native circuit.
+
+This function multiplies the primary group generator of a curve by a
+scalar. It is polymorphic for the following types:
+* [`JubjubPoint`](#jubjubpoint)s
+* [`Secp256k1Point`](#secp256k1point)s.
 
 ```compact
-circuit ecMulGenerator(b: Field): NativePoint;
+circuit ecMulGenerator(b: JubjubScalar): JubjubPoint;
+circuit ecMulGenerator(b: Secp256k1Scalar): Secp256k1Point;
+```
+
+### `neg`
+
+This is a native circuit.
+
+Negates a field element, i.e. returns the value `y` such that
+`add(x, y)` is `0` in the field. Polymorphic function
+that works over types: 
+* `Secp256k1Base`
+* `Secp256k1Scalar`
+
+```compact
+circuit neg(s: Secp256k1Base): Secp256k1Base;
+circuit neg(s: Secp256k1Scalar): Secp256k1Scalar;
+```
+
+### `inv`
+
+This is a native circuit.
+
+Returns the multiplicative inverse of a field element, i.e. the value
+`y` such that `mul(x, y)` is `1` in the field. Polymorphic function
+that works over types: 
+* `Secp256k1Base`
+* `Secp256k1Scalar`
+
+```compact
+circuit inv(s: Secp256k1Base): Secp256k1Base;
+circuit inv(s: Secp256k1Scalar): Secp256k1Scalar;
 ```
 
 ### `hashToCurve`
 
-This function maps arbitrary types to [`NativePoint`](#nativepoint)s.
+This is a native circuit.
+
+This function maps arbitrary types to [`JubjubPoint`](#jubjubpoint)s.
 
 Outputs are guaranteed to have unknown discrete logarithm with respect to
 the group base, and any other output, but are not guaranteed to be unique (a
@@ -326,7 +763,60 @@ Inputs of different types `T` may have the same output, if they have the same
 field-aligned binary representation.
 
 ```compact
-circuit hashToCurve<T>(value: T): NativePoint;
+circuit hashToCurve<T>(value: T): JubjubPoint;
+```
+
+### `jubjubSchnorrVerify`
+
+Verifies a Schnorr signature over the JubJub embedded curve. Takes a message
+as a vector of `N` field elements, a [`JubjubSchnorrSignature`](#jubjubschnorrsignature),
+and a verification key (a [`JubjubPoint`](#jubjubpoint) on the embedded curve).
+Asserts that the verification key is not the identity (default) JubjubPoint, which is not permitted because it would make verification independent of the message.
+Returns true if the signature is valid; false otherwise.
+
+To actually enforce that a signature is valid in a Compact circuit, use an
+`assert` that the result is true.
+
+```compact
+circuit jubjubSchnorrVerify<#N>(
+          msg: Vector<N, Field>,
+          signature: JubjubSchnorrSignature,
+          pk: JubjubPoint
+          ): Boolean;
+```
+
+### `secp256k1EcdsaVerify`
+
+Verifies an ECDSA signature over the secp256k1 curve. Takes a 32-byte message
+hash, a [`Secp256k1EcdsaSignature`](#secp256k1ecdsasignature), and a public key
+(a [`Secp256k1Point`](#secp256k1point)).
+Asserts that the verification key is not the identity (default) Secp256k1Point, which is not permitted because it would make verification independent of the message hash.
+Returns true if the signature is valid; false otherwise.
+
+The circuit takes `msgHash` as given and does not constrain it to any message.
+The caller is expected to bind it to the actual message by hashing that message
+in-circuit (e.g. with [`keccak256`](#keccak256) for Ethereum-style signatures or
+[`persistentHash`](#persistenthash) for Bitcoin-style ones).
+
+A wider digest (SHA-512, SHA3-512, ...) is verified by passing its leading 32
+bytes, `slice<32>(digest, 0)`, which is the truncation FIPS 186-5 section 6.4.2
+prescribes for a digest wider than the group order and therefore what signers
+use.
+
+To actually enforce that a signature is valid in a Compact circuit, use an
+`assert` that the result is true.
+
+```compact
+circuit secp256k1EcdsaVerify(msgHash: Bytes<32>, sig: Secp256k1EcdsaSignature, pk: Secp256k1Point): Boolean;
+```
+
+### `secp256k1EthereumAddress`
+
+Derives the 20-byte Ethereum-style address of a secp256k1 public key, i.e. the
+low 20 bytes of the Keccak-256 hash of the [`Secp256k1Point`](#secp256k1point).
+
+```compact
+circuit secp256k1EthereumAddress(pk: Secp256k1Point): Bytes<20>;
 ```
 
 ### `merkleTreePathRoot`
@@ -367,7 +857,10 @@ for another contract's token type. This is used as the `color` field in
 [`sendUnshielded`](#sendunshielded) and [`receiveUnshielded`](#receiveunshielded).
 
 ```compact
-circuit tokenType(domainSep: Bytes<32>, contract: ContractAddress): Bytes<32>;
+circuit tokenType(
+  domain_sep: Bytes<32>,
+  contractAddress: ContractAddress
+): Bytes<32>;
 ```
 
 ### `mintShieldedToken`
@@ -380,7 +873,7 @@ produce this. To mint a shielded token to the current contract, pass
 
 ```compact
 circuit mintShieldedToken(
-  domainSep: Bytes<32>,
+  domain_sep: Bytes<32>,
   value: Uint<64>,
   nonce: Bytes<32>,
   recipient: Either<ZswapCoinPublicKey, ContractAddress>
@@ -444,7 +937,10 @@ circuit sendImmediateShielded(input: ShieldedCoinInfo, target: Either<ZswapCoinP
 Takes two coins stored on the ledger, and combines them into one
 
 ```compact
-circuit mergeCoin(a: QualifiedCoinInfo, b: QualifiedCoinInfo): CoinInfo;
+circuit mergeCoin(
+  a: QualifiedShieldedCoinInfo,
+  b: QualifiedShieldedCoinInfo
+): ShieldedCoinInfo;
 ```
 
 ### `mergeCoinImmediate`
@@ -453,40 +949,51 @@ Takes one coin stored on the ledger, and one created within this transaction,
 and combines them into one
 
 ```compact
-circuit mergeCoinImmediate(a: QualifiedCoinInfo, b: CoinInfo): CoinInfo;
+circuit mergeCoinImmediate(
+  a: QualifiedShieldedCoinInfo,
+  b: ShieldedCoinInfo
+): ShieldedCoinInfo;
 ```
 
 ### `ownPublicKey`
+
+This is a native witness.
 
 Returns the [`ZswapCoinPublicKey`](#zswapcoinpublickey) of the end-user
 creating this transaction.
 
 ```compact
-circuit ownPublicKey(): ZswapCoinPublicKey;
+witness ownPublicKey(): ZswapCoinPublicKey;
 ```
 
 ### `createZswapInput`
+
+This is a native witness.
 
 Notifies the context to create a new Zswap input originating from this call.
 Should typically not be called manually, prefer [`sendShielded`](#sendshielded) and
 [`sendImmediateShielded`](#sendimmediateshielded) instead.
 
-The note about disclosing under `transientHash` also applies to this function.
+Like `transientCommit`, this function does not itself disclose its argument, so
+passing witness-derived data to it does not require a `disclose` wrapper.
 
 ```compact
-circuit createZswapInput(coin: QualifiedShieldedCoinInfo): [];
+witness createZswapInput(coin: QualifiedShieldedCoinInfo): [];
 ```
 
 ### `createZswapOutput`
 
+This is a native witness.
+
 Notifies the context to create a new Zswap output originating from this call.
 Should typically not be called manually, prefer [`sendShielded`](#sendshielded) and
-[`sendImmediateShielded`](#sendimmediateShielded), and [`receiveShielded`](#receiveshielded) instead.
+[`sendImmediateShielded`](#sendimmediateshielded), and [`receiveShielded`](#receiveshielded) instead.
 
-The note about disclosing under `transientHash` also applies to this function.
+Like `transientCommit`, this function does not itself disclose its argument, so
+passing witness-derived data to it does not require a `disclose` wrapper.
 
 ```compact
-circuit createZswapOutput(coin: ShieldedCoinInfo, recipient: Either<ZswapCoinPublicKey, ContractAddress>): [];
+witness createZswapOutput(coin: ShieldedCoinInfo, recipient: Either<ZswapCoinPublicKey, ContractAddress>): [];
 ```
 
 ### `mintUnshieldedToken`
@@ -496,9 +1003,9 @@ recipient. Returns the corresponding coin color. To mint an unshielded token to 
 `left<ContractAddress, UserAddress>(kernel.self())` as the `recipient`.
 
 ```compact
-export circuit mintUnshieldedToken(
+circuit mintUnshieldedToken(
   domainSep: Bytes<32>,
-  value: Uint<64>,
+  amount: Uint<64>,
   recipient: Either<ContractAddress, UserAddress>
 ): Bytes<32>;
 ```
@@ -510,7 +1017,7 @@ returned from this function. To send an unshielded token to the current contract
 `left<ContractAddress, UserAddress>(kernel.self())` as the `recipient`.
 
 ```compact
-export circuit sendUnshielded(color: Bytes<32>, amount: Uint<128>, recipient: Either<ContractAddress, UserAddress>): [];
+circuit sendUnshielded(color: Bytes<32>, amount: Uint<128>, recipient: Either<ContractAddress, UserAddress>): [];
 ```
 
 ### `receiveUnshielded`
@@ -556,7 +1063,7 @@ circuit unshieldedBalanceGte(color: Bytes<32>, amount: Uint<128>): Boolean;
 Returns true if the unshielded balance of the contract for the given token type is greater than the given value.
 
 ```compact
-circuit unshieldedBalanceGt(color: Bytes<32>, amount: Uint<128>): Boolean
+circuit unshieldedBalanceGt(color: Bytes<32>, amount: Uint<128>): Boolean;
 ```
 
 ### `unshieldedBalanceLte`
@@ -598,4 +1105,24 @@ Returns true if the current block time is less than or equal to the given value.
 
 ```compact
 circuit blockTimeLte(time: Uint<64>): Boolean;
+```
+
+### `serialize<T, #n>`
+
+Returns the canonical byte encoding of for a given value of event type. 
+Note that `serialize` can only be instantiated for an event type and its
+canonical serialized size.
+
+```compact
+circuit serialize<T, #n> (x: T): Bytes<n>;
+```
+
+### `deserialize<T, #n>`
+
+Reconstructs a value of type event from its canonical byte encoding.
+Note that `deserialize` can only be instantiated for an event type and its
+canonical serialized size.
+
+```compact
+circuit deserialize<T, #n> (x: Bytes<n>): T;
 ```

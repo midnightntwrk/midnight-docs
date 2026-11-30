@@ -1,5 +1,5 @@
 // This file is part of midnight-docs.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // You may not use this file except in compliance with the License.
@@ -17,7 +17,245 @@ import { useLocation } from '@docusaurus/router';
 
 const releases = [
   {
-    id: 1,
+    version: '2.1.101',
+    status: 'LATEST',
+    date: '6 November 2026',
+    summary: 'Node release for the ledger 9 network upgrade on Mainnet. Every Mainnet validator and RPC node must run it before the governance upgrade. Preview relaunched on 7 November 2026 as a new ledger 9 chain that runs it, and Preprod moved to it on 9 November 2026.',
+    details: [
+      'Upgrade every Mainnet validator and RPC node from v1.0.400 or v2.1.100 directly to v2.1.101 before the governance upgrade on 6 November 2026, with block producers upgrading together. The v2.1.0 release candidates are not a supported upgrade step. A node on v1.0.400 stops at the upgrade block.',
+      'Binary first, then runtime: the chain keeps running ledger 8 until a governance action applies the runtime upgrade and moves Mainnet to ledger 9.1.0.1. The binary upgrade is one-way, so snapshot the data directory first. The node runs the 2.1.100 runtime (`spec_version` 2001100), which the governance upgrade enacts.',
+      'Known issue: a maintenance transaction that removes a verifier key (`VerifierKeyRemove`) is rejected with `BalanceCheckOverspend` when client packages use ledger 9.1.0.0. Inserting a verifier key and replacing the maintenance authority work, so most contracts are unaffected. Update clients to ledger 9.1.0.1 when it is published; until then, redeploy a cross-contract caller that needs the 0.36.0 fix.',
+      'Known issue: keep the default `separate` storage layout. Setting `storage_separation=unified` on an existing v1.0.400 data directory silently stops block import. To move to `unified`, stop the node, delete `chains/` and `ledger_storage/`, and resync.',
+      'Added the `SafeMode` and `C2MBridge` pallets. The bridge pallet ships turned off and stays off until governance enables it, with a rollout announced separately.',
+      'Removed the `smart-contracts`, `sign-address-association`, and `sign-block-producer-metadata` subcommands. The node connects to Cardano db-sync over TLS only.',
+      'After the upgrade, ledger 8 transactions do not decode on Mainnet. DApps and wallets need wallet SDK 2.0.0, Midnight.js 5.0.0, and indexer 4.4.101, and indexers re-index from genesis. See the ledger 9 upgrade page at /relnotes/ledger-9.',
+      'DUST resets once at the upgrade and every Mainnet registration is replayed to its full cap, so Mainnet users do not need to do anything. Transactions submitted during the replay wait in the transaction pool and are included once it ends.',
+      'Preview relaunched on 7 November 2026 as a new chain that runs ledger 9, with no history from the old chain. Start a Preview node on v2.1.101 with a fresh data directory. Preprod moved to node v2.1.101 and ledger 9 in place on 9 November 2026, so upgrade Preprod nodes the same way as Mainnet nodes.',
+    ],
+    artifacts: [
+      { name: 'Midnight node', url: 'https://hub.docker.com/r/midnightntwrk/midnight-node' },
+      { name: 'Node toolkit', url: 'https://hub.docker.com/r/midnightntwrk/midnight-node-toolkit' },
+      { name: 'GitHub release', url: 'https://github.com/midnightntwrk/midnight-node/releases/tag/node-2.1.101' },
+    ],
+    link: '/relnotes/node/node-2-1-101',
+  },
+  {
+    version: '1.0.400',
+    status: 'SUPPORTED',
+    date: '6 October 2026',
+    summary: 'Security patch that moves the node to ledger 8.1.3 for the critical advisory GHSA-wr7g-rr4v-jmj8 and lets a node that syncs Mainnet from genesis get past block 1788979. The runtime stays at 1.0.300.',
+    details: [
+      'Superseded on every public network: Mainnet, Preview, and Preprod run ledger 9, so use v2.1.101.',
+      'Security fix: moved the ledger 8 dependency from 8.1.2 to 8.1.3, which fixes the critical advisory GHSA-wr7g-rr4v-jmj8. A v1.0.400 node rejects contract calls whose transcripts contain non-canonical values or operations.',
+      'Upgrade every node, starting with block producers. A v1.0.300 node accepts some contract calls that a v1.0.400 node rejects, so block producers on different versions can disagree about which blocks are valid.',
+      'Binary-only upgrade: the runtime stays at 1.0.300 (`spec_version` `1_000_300`), so there is no runtime upgrade, governance action, reset, or resync. No RPC methods, configuration settings, or chain specifications change.',
+      'A node that syncs Mainnet from genesis now gets past block 1788979, where v1.0.300 stopped with `Intent TTL has expired`.',
+      'Toolkit 1.0.400 ships with the node on the same ledger 8.1.3 crates. The toolkit image no longer includes the `shx` and `shelljs` npm packages.',
+      'DApp developers do not need to change how they build transactions. If you maintain a smart contract that guards payouts, withdrawals, or mints with sets or maps whose keys contain a `Field`, read the advisory GHSA-wr7g-rr4v-jmj8 and inspect the contract state.',
+    ],
+    artifacts: [
+      { name: 'Midnight node', url: 'https://hub.docker.com/r/midnightntwrk/midnight-node' },
+      { name: 'Node toolkit', url: 'https://hub.docker.com/r/midnightntwrk/midnight-node-toolkit' },
+      { name: 'GitHub release', url: 'https://github.com/midnightntwrk/midnight-node/releases/tag/node-1.0.400' },
+      { name: 'Security advisory', url: 'https://github.com/midnightntwrk/midnight-ledger/security/advisories/GHSA-wr7g-rr4v-jmj8' },
+    ],
+    link: '/relnotes/node/node-1-0-400',
+  },
+  {
+    version: '1.0.300',
+    status: 'UNSUPPORTED',
+    date: '22 September 2026',
+    summary: 'Required node upgrade for runtime 1.0.300, now live on Preview, Preprod, and Mainnet, with a block timestamp correction for historical blocks.',
+    details: [
+      'Superseded by v1.0.400. Node v1.0.300 runs ledger 8.1.2, which the critical advisory GHSA-wr7g-rr4v-jmj8 affects, so upgrade every node to v1.0.400, starting with block producers.',
+      'Runtime 1.0.300 (`spec_version` `1_000_300`, `system_version` `3`) runs on Preview, Preprod, and Mainnet. `transaction_version` stays at `3`.',
+      'Node v1.0.2 and earlier cannot load the new runtime and stop importing blocks after the upgrade, so upgrade every full, RPC, boot, and validator node.',
+      'Added a block timestamp (`tblock`) correction that applies only when replaying blocks produced before the runtime upgrade. There are no configuration settings for it.',
+      'Toolkit v1.0.300 can fetch and process blocks produced by runtime 1.0.300. Earlier toolkit versions reject them.',
+      'Removed `gdb` from the `midnight-node` and `midnight-node-toolkit` Docker images.',
+      'Known issue: a node that syncs Mainnet from genesis with v1.0.300 stops at block 1788979. Node v1.0.400 includes a fix.',
+      'DApp developers do not need to take any action.',
+    ],
+    artifacts: [
+      { name: 'Midnight node', url: 'https://hub.docker.com/r/midnightntwrk/midnight-node' },
+      { name: 'Node toolkit', url: 'https://hub.docker.com/r/midnightntwrk/midnight-node-toolkit' },
+      { name: 'GitHub release', url: 'https://github.com/midnightntwrk/midnight-node/releases/tag/node-1.0.300' },
+    ],
+    link: '/relnotes/node/node-1-0-300',
+  },
+  {
+    version: '1.0.2',
+    status: 'UNSUPPORTED',
+    date: '18 September 2026',
+    summary: 'Binary-only security patch on the 1.0.x line that picks up ledger 8.1.2, clears toolkit npm advisories, and fixes a toolkit-js stack overflow on Node.js 24.15 and later.',
+    details: [
+      'Superseded on Preview, Preprod, and Mainnet: runtime 1.0.300 imports host functions that node 1.0.2 lacks, and toolkit 1.0.0 fails on its blocks, so run node and toolkit 1.0.300 or later there. The latest is 1.0.400.',
+      'Moved the ledger 8 dependency from 8.1.1 to 8.1.2, a security release that rejects non-canonical encodings and values that violate their type invariants.',
+      'Picked up the ledger 8.1.2 crate set, including the direct dependencies `midnight-zswap` 8.1.2, `midnight-onchain-runtime` 3.1.1, `midnight-storage` 2.0.3, `midnight-storage-core` 1.2.1, and `midnight-serialize` 1.1.1.',
+      'Cleared `npm audit` findings in the toolkit image JavaScript dependencies: `toml` 4.3.0 through an override, `nanoid` 3.3.19, `turbo` 2.9.14, and `vitest` 4.1.11.',
+      'Rebuilt the `midnight-node-toolkit:1.0.0` image from this release. The toolkit version number is unchanged.',
+      'Fixed a `toolkit-js` stack overflow on Node.js 24.15 and later, where the module resolve hook re-entered itself.',
+      'No pallet or runtime code changes. Runtime stays at 1.0.0, so no runtime upgrade is required.',
+    ],
+    artifacts: [
+      { name: 'Midnight node', url: 'https://hub.docker.com/r/midnightntwrk/midnight-node' },
+      { name: 'Node toolkit', url: 'https://hub.docker.com/r/midnightntwrk/midnight-node-toolkit' },
+      { name: 'GitHub release', url: 'https://github.com/midnightntwrk/midnight-node/releases/tag/node-1.0.2' },
+    ],
+    link: '/relnotes/node/node-1-0-2',
+  },
+  {
+    version: '1.0.1',
+    status: 'UNSUPPORTED',
+    date: '14 July 2026',
+    summary: 'Patch release on the 1.0.0 GA line with a default for unsafe_allow_symlinks and regenerated Preview network configuration.',
+    details: [
+      '`unsafe_allow_symlinks` now has a default value, so nodes without a TOML configuration file boot without the missing-field error from v1.0.0.',
+      'Regenerated the Preview network genesis and chain spec.',
+      'Removed the incorrect `NIGHT` asset name from the Preview reserve configuration.',
+      'Backported the ledger version bump and updated dependencies to fix the release build.',
+      'Ships with `toolkit-1.0.0` and `runtime-1.0.0`; no runtime upgrade is required.',
+    ],
+    artifacts: [
+      { name: 'Midnight node', url: 'https://hub.docker.com/r/midnightntwrk/midnight-node' },
+      { name: 'GitHub release', url: 'https://github.com/midnightntwrk/midnight-node/releases/tag/node-1.0.1' },
+    ],
+    link: '/relnotes/node/node-1-0-1',
+  },
+  {
+    version: '1.0.0',
+    status: 'UNSUPPORTED',
+    date: '20 May 2026',
+    summary: 'Mainnet GA release: runtime 1.0.0 with TransactionExtension, throttle limits, bridge handler plumbing, rpc.discover, and ledger 8.1.0.',
+    details: [
+      'Runtime upgrade required: `spec_version` 1_000_000 and `transaction_version` 3, with `SignedExtension` replaced by `TransactionExtension`.',
+      'Cardano-to-Midnight bridge handler hooks land in the runtime; the bridge itself is not enabled in this release.',
+      'New `rpc.discover` endpoint serves an OpenRPC v1.4 spec covering 16 custom and 52 Substrate methods.',
+      'Throttle pallet adds a per-account transaction-count limit with an `AccountUsage` storage migration.',
+      'Toolkit is now independently versioned and adds `show-block`, `batch-single-tx`, file-based caches, and structured logging.',
+      'Picks up `midnight-ledger` 8.1.0 and numerous audit-driven hardenings.',
+    ],
+    artifacts: [
+      { name: 'Midnight node', url: 'https://hub.docker.com/r/midnightntwrk/midnight-node' },
+      { name: 'GitHub release', url: 'https://github.com/midnightntwrk/midnight-node/releases/tag/node-1.0.0' },
+    ],
+    link: '/relnotes/node/node-1-0-0',
+  },
+  {
+    version: '0.22.5',
+    status: 'UNSUPPORTED',
+    date: '24 April 2026',
+    summary: 'Summary of Release 0.22.5',
+    details: [
+      'Node-only patch release with no runtime upgrade.',
+      'Added transaction pool gas cost filtering via `--max-tx-gas-cost` CLI argument and `MAX_TX_GAS_COST` environment variable.',
+      'Added primary-key range bounding for cNIGHT observation queries to allow PostgreSQL to prune rows before running expensive joins.',
+      'Reset devnet bundled chain spec to runtime version 0.22.0 to match Mainnet.',
+    ],
+    artifacts: [
+      { name: 'Midnight node', url: 'https://hub.docker.com/r/midnightntwrk/midnight-node:0.22.5' },
+    ],
+    link: '/relnotes/node/node-0-22-5',
+  },
+  {
+    version: '0.22.3',
+    status: 'UNSUPPORTED',
+    date: '25 March 2026',
+    summary: 'Summary of Release 0.22.3',
+    details: [
+      'Config-only patch release for Preview',
+      'Regenerated Preview network genesis state and chain specifications for 0.22.3',
+      'Preserved existing cNightObservation data',
+    ],
+    artifacts: [
+      { name: 'Midnight node', url: 'https://hub.docker.com/r/midnightntwrk/midnight-node:0.22.3' }
+    ],
+    link: '/relnotes/node/node-0-22-3',
+  },
+  {
+    version: '0.22.2',
+    status: 'UNSUPPORTED',
+    date: 'March 2026',
+    summary: 'Summary of Release 0.22.2',
+    details: [
+      'Minor release with a config-only change for Preprod.',
+      'No other environments are affected.',
+    ],
+    artifacts: [
+      { name: 'Midnight node', url: 'https://hub.docker.com/r/midnightntwrk/midnight-node:0.22.2' }
+    ],
+  },
+  {
+    version: '0.22.1',
+    status: 'UNSUPPORTED',
+    date: '19 March 2026',
+    summary: 'Summary of Release 0.22.1',
+    details: [
+      'Security patch release for yamux networking vulnerability.',
+      'Restricted peer info RPC methods to unsafe-only access.',
+      'Node-only upgrade with no runtime changes.',
+      'Backward compatible with 0.22.0.',
+    ],
+    artifacts: [
+      { name: 'Midnight node', url: 'https://hub.docker.com/r/midnightntwrk/midnight-node:0.22.1' }
+    ],
+    link: '/relnotes/node/node-0-22-1',
+  },
+  {
+    version: '0.22.0',
+    status: 'UNSUPPORTED',
+    date: '16 March 2026',
+    summary: 'Summary of Release 0.22.0',
+    details: [
+      'Upgraded runtime ledger integration from v7 to v8.0.2.',
+      'Added per-account signed transaction throttling for governance members.',
+      'Added governance system-transaction gating for safer privileged operations.',
+      'Added `--filter-deploy-txs` to filter `Op::Deploy` and `Op::Maintain` transactions.',
+      'Enabled ledger storage layout v2 for improved write-cost behavior.',
+    ],
+    artifacts: [
+      { name: 'Midnight node', url: 'https://hub.docker.com/r/midnightntwrk/midnight-node:0.22.0' }
+    ],
+    link: '/relnotes/node/node-0-22-0',
+  },
+  {
+    version: '0.20.0',
+    status: 'UNSUPPORTED',
+    date: '28 January 2026',
+    summary: 'Summary of Release 0.20.0',
+    details: [
+      'Removed `pallet_sudo` from runtime and introduced governance-based root-call workflows.',
+      'Migrated permissioned candidates contracts to Aiken-based versions with updated policy IDs.',
+      'Added `systemParameters_getAriadneParameters` and deprecated `sidechain_getAriadneParameters`.',
+      'Added Prometheus Remote Write support for push-based metrics collection.',
+      'Reduced maximum block size from 5 MB to 1 MB for network stability.',
+    ],
+    artifacts: [
+      { name: 'Midnight node', url: 'https://hub.docker.com/r/midnightntwrk/midnight-node:0.20.0' }
+    ],
+    link: '/relnotes/node/node-0-20-0',
+  },
+  {
+    version: '0.18.0',
+    status: 'UNSUPPORTED',
+    date: '15 December 2025',
+    summary: 'Summary of Release 0.18.0',
+    details: [
+      'Introduce unshielded transactions alongside existing shielded transactions.',
+      'Implement new DUST fee mechanism generated from the NIGHT token.',
+      'Upgrade to Partner Chains v1.8.0.',
+      'Add Federated Authority Observation capabilities.',
+      'Reduce session length from 2 hours to 30 minutes (1200 slots → 300 slots) for improved stability.',
+      'Implement state forking for ephemeral environments.',
+      'Enhance security with non-root Docker container users.',
+      'Multiple critical bug fixes for DUST generation and registration.', 
+    ],
+    artifacts: [
+      { name: 'Midnight node', url: 'https://hub.docker.com/r/midnightntwrk/midnight-node:0.18.0' }
+    ],
+    link: '/relnotes/node/node-0-18-0',
+  },
+  {
     version: '0.12.1',
     status: 'UNSUPPORTED',
     date: '11 June 2025',
@@ -36,7 +274,6 @@ const releases = [
     link: '/relnotes/node/node-0-12-1',
   },
   {
-    id: 2,
     version: '0.12.0',
     status: 'DEPRECATED',
     date: '12 May 2025',
@@ -78,7 +315,6 @@ const releases = [
     link: '/relnotes/node/node-0-12',
   },
   {
-    id: 3,
     version: '0.8.0',
     status: 'DEPRECATED',
     date: '24 January 2025',
@@ -103,6 +339,10 @@ const releases = [
     link: '/relnotes/node/node-0-8-0',
   },
 ];
+
+releases.forEach((release, index) => {
+  release.id = index + 1;
+});
 
 // Ensure versions are sorted with the latest at the top
 const sortedVersions = releases
@@ -136,7 +376,7 @@ const DynamicListWithDropdownFilters = () => {
   // Add version prefix to all release links
   const versionedReleases = releases.map(release => ({
     ...release,
-    link: `${versionPrefix}${release.link}`
+    link: release.link ? `${versionPrefix}${release.link}` : null
   }));
 
   const [selectedVersion, setSelectedVersion] = useState(latestVersion);
@@ -203,9 +443,13 @@ const DynamicListWithDropdownFilters = () => {
       {filteredReleases.map((release) => (
         <div key={release.id} style={{ marginBottom: '2rem', borderBottom: '1px solid #ddd', paddingBottom: '1rem' }}>
           <h3 style={{ display: 'flex', alignItems: 'center', gap: '1rem', fontWeight: 'bold' }}>
-            <Link to={release.link} className="hyperlink">
-              Release {release.version}
-            </Link>
+            {release.link ? (
+              <Link to={release.link} className="hyperlink">
+                Release {release.version}
+              </Link>
+            ) : (
+              <span>Release {release.version}</span>
+            )}
             <span style={{
               display: 'inline-block',
               padding: '0.2rem 0.6rem',

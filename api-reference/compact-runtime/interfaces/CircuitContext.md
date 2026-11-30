@@ -1,4 +1,4 @@
-[**@midnight-ntwrk/compact-runtime v0.15.0**](../README.md)
+[**@midnight-ntwrk/compact-runtime v0.21.0**](../README.md)
 
 ***
 
@@ -16,6 +16,52 @@ The external information accessible from within a Compact circuit call
 
 ## Properties
 
+### activeContracts?
+
+```ts
+optional activeContracts: Set<string>;
+```
+
+The contract addresses currently executing: the entry contract, plus every callee whose call
+has not returned. Shared by reference across the call tree, so [crossContractCall](../functions/crossContractCall.md) can
+reject re-entry (`A -> A`, `A -> B -> A`) from any depth.
+
+***
+
+### callContext
+
+```ts
+callContext: CallContext<PS>;
+```
+
+The context for the current call.
+
+***
+
+### callProofDataTrace
+
+```ts
+callProofDataTrace: CallProofDataTrace;
+```
+
+Sequence of calls made during the execution of the circuit (including the call for the root circuit).
+
+***
+
+### contractStates?
+
+```ts
+optional contractStates: Record<string, ContractState>;
+```
+
+The deployed state of every cross-contract callee, keyed by address and filled on first
+resolution. The cached query context keeps only ledger data, so this is where a callee's
+verifier keys are read from, for any of its circuits and on every call. The entry contract is
+always on the call stack, so the re-entrancy guard keeps it out of callee position and it never
+appears here.
+
+***
+
 ### costModel
 
 ```ts
@@ -26,33 +72,24 @@ The cost model to use for the execution.
 
 ***
 
-### currentPrivateState
+### events
 
 ```ts
-currentPrivateState: PS;
+events: LogEvent[];
 ```
 
-The current private state for the contract.
+Events the VM emitted from `log` operations, each tagged with the contract that emitted it.
+One list for the whole call tree, threaded like [callProofDataTrace](#callproofdatatrace).
 
 ***
 
-### currentQueryContext
+### gasCosts
 
 ```ts
-currentQueryContext: QueryContext;
+gasCosts: Record<ContractAddress, RunningCost>;
 ```
 
-The current on-chain context the transaction is evolving.
-
-***
-
-### currentZswapLocalState
-
-```ts
-currentZswapLocalState: EncodedZswapLocalState;
-```
-
-The current Zswap local state. Tracks inputs and outputs produced during circuit execution.
+The current gas costs for every contract in the call tree.
 
 ***
 
@@ -63,3 +100,36 @@ optional gasLimit: RunningCost;
 ```
 
 The gas limit for this circuit.
+
+***
+
+
+### queryContexts
+
+```ts
+queryContexts: Record<ContractAddress, QueryContext>;
+```
+
+The current query context of every contract in the call tree.
+
+***
+
+### stateProvider?
+
+```ts
+optional stateProvider: ContractStateProvider;
+```
+
+Can fetch the current state of a contract from the blockchain.
+
+***
+
+### zswapLocalStates
+
+```ts
+zswapLocalStates: Record<ContractAddress, EncodedZswapLocalState>;
+```
+
+The current Zswap local state of every contract in the call tree, keyed like
+[queryContexts](#querycontexts). Each contract has its own `currentIndex`, `inputs` and `outputs`; only
+the submitter's `coinPublicKey` is shared, since one wallet pays for the transaction.

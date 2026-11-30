@@ -1,8 +1,8 @@
-[**@midnight-ntwrk/onchain-runtime v3.0.0**](README.md)
+[**@midnight-ntwrk/onchain-runtime v3.1.2**](README.md)
 
 ***
 
-# @midnight-ntwrk/onchain-runtime v3.0.0
+# @midnight-ntwrk/onchain-runtime v3.1.2
 
 ## Classes
 
