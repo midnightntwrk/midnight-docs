@@ -483,6 +483,29 @@ describe('deploying a contract', () => {
  ✓ src/docs-tests/deploy.test.ts > deploying a contract > reads the deployed state through the indexer 8ms
 ```
 
+{/* _mod-docs-content-type: CONCEPT */}
+## How much fits in one deploy
+
+A deploy is one transaction, and it writes everything at once: the constructor's initial ledger state and one verifier key for every exported circuit that touches the ledger. Each block has a budget for every cost dimension of the transactions in it. For a deploy, the dimension that runs out first is bytes written. On Mainnet, Preprod, and Preview the block budget is 50,000 `bytesWritten`, and one transaction can use only part of it: about two thirds, measured on ledger 8.
+
+On ledger 9 a verifier key costs about its own size in `bytesWritten`, plus some overhead. Compact 0.36 keys are about 1.3 KB or 2.1 KB, and in a deploy each one costs about 1.5 to 2.8 KB. With 2.1 KB keys about 13 exported circuits fit in one deploy, and with 1.3 KB keys about 19, fewer when the constructor writes a lot of state. Check your key sizes with `wc -c <out>/keys/*.verifier`.
+
+A deploy over the per-transaction share but under a whole block passes every local check and proves, and then the node refuses it:
+
+```text
+1010: Invalid Transaction: Transaction would exhaust the block limits
+```
+
+A deploy bigger than a whole block fails earlier, while the wallet balances it, with `exceeded block limit in transaction fee computation`, and the wallet submits nothing.
+
+The node receives Midnight transactions as unsigned extrinsics, so its per-account throttle never applies to them. When you see the 1010 message on a deploy, the deploy is too big for one transaction.
+
+To stay under the budget:
+
+- **Export fewer circuits.** Only exported circuits that touch the ledger get a verifier key; helpers and pure circuits get none. Merging related operations into one exported circuit shrinks the deploy.
+- **Keep the constructor's state small.** Initialize large maps and lists through circuit calls after the deploy instead. The initializing circuit adds one verifier key of its own.
+- **Split the deploy.** Deploy with the circuits that fit, then add the remaining verifier keys with maintenance updates, one circuit per transaction, as in [Operating a maintenance authority](#operating-a-maintenance-authority). `deployContract` always includes every circuit's key, so you build the first deploy by hand. The maintenance authority's key signs the inserts: the one `deployContract` stored in your private state provider, or the `signingKey` you passed. The [batched deploy runbook](https://github.com/midnightntwrk/servicedesk/blob/main/runbooks/contract-batched-deploy-runbook/contract-batched-deploy-runbook.md) walks through the split, but its scripts target Midnight.js 4.1.1 and ledger 8 and don't read Compact 0.36 verifier keys yet.
+
 {/* _mod-docs-content-type: PROCEDURE */}
 ## Promoting a deployment to Preprod
 
@@ -662,6 +685,8 @@ Exercise the three maintenance operations against a deployed contract: disable a
    await deployed.circuitMaintenanceTx.revealBid.removeVerifierKey();
    ```
 
+   On ledger 9 networks, use Midnight.js 5.0.1 or later for this step. Midnight.js 5.0.0 pins `@midnightntwrk/ledger-v9` 1.0.0, which underprices a removal, and the node rejects it with `Custom error: 138`. Inserting keys isn't affected. See [Removing a verifier key in a maintenance update was rejected](../relnotes/ledger-9#removing-a-verifier-key-in-a-maintenance-update-was-rejected).
+
 3. Insert a verifier key to re-enable the circuit. The ZK config provider reads it from the compile output; after a compiler upgrade, this is how the freshly compiled key replaces the stranded one:
 
    ```typescript
@@ -826,6 +851,9 @@ Failures you are likely to hit on this guide's path, and their fixes. Every quot
 | tsc: `Argument of type 'Witnesses<PrivateBidPrivateState>' is not assignable to parameter of type 'never'` | `CompiledContract.withWitnesses` called in the nested form, with the compiled contract as its first argument | Chain the combinators with `pipe`, as in [Deploying a contract](#deploying-a-contract) |
 | `expected instance of ContractMaintenanceAuthority` (or another `expected instance of` error at deploy) | The generated contract module and Midnight.js resolve different copies of the runtime, so class checks fail across the trees | Keep the contract's `managed` output and Midnight.js in the same package tree with one `node_modules` |
 | `Operation 'revealBid' is undefined for contract state ...` | The circuit's verifier key was removed, or none exists at the current proof system version; the message ends with a dump of the contract state | Insert a verifier key for the circuit; see [Operating a maintenance authority](#operating-a-maintenance-authority) |
+| `1010: Invalid Transaction: Transaction would exhaust the block limits` on a deploy | The deploy writes more than one transaction may use in a block, usually because the contract exports many circuits | Shrink or split the deploy; see [How much fits in one deploy](#how-much-fits-in-one-deploy) |
+| `exceeded block limit in transaction fee computation` while balancing a deploy | The deploy writes more than a whole block allows | Shrink or split the deploy; see [How much fits in one deploy](#how-much-fits-in-one-deploy) |
+| `Custom error: 138` when removing a verifier key | Midnight.js 5.0.0 underprices the removal on ledger 9 | Move to Midnight.js 5.0.1 or later |
 | `expected instance of ChargedState` | `ledger()` was passed the whole `ContractState` from the indexer | Pass its `data` field: `ledger(state.data)` |
 | Indexer exits on first start of a fresh local chain | Startup race documented with the local stack | See [Local network troubleshooting](./networks-and-environments#local-network-troubleshooting); the example's `compose.yml` waits for block 1 before starting the indexer |
 
