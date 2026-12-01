@@ -1,4 +1,4 @@
-[**@midnight-ntwrk/compact-runtime v0.21.0**](../README.md)
+[**@midnight-ntwrk/compact-runtime v0.22.0**](../README.md)
 
 ***
 
@@ -86,7 +86,7 @@ The ledger state to execute against — most often a snapshot fetched from the c
 ### costModel?
 
 ```ts
-readonly optional costModel: CostModel;
+readonly costModel?: CostModel;
 ```
 
 The model capturing how much ledger operations cost.
@@ -96,7 +96,7 @@ The model capturing how much ledger operations cost.
 ### crossContract?
 
 ```ts
-readonly optional crossContract: CrossContractInputs;
+readonly crossContract?: CrossContractInputs;
 ```
 
 Present exactly when this execution may make cross-contract calls.
@@ -106,7 +106,7 @@ Present exactly when this execution may make cross-contract calls.
 ### gasLimit?
 
 ```ts
-readonly optional gasLimit: RunningCost;
+readonly gasLimit?: RunningCost;
 ```
 
 The maximum gas this contract should consume.
@@ -116,7 +116,7 @@ The maximum gas this contract should consume.
 ### parentBlockHash?
 
 ```ts
-readonly optional parentBlockHash: string;
+readonly parentBlockHash?: string;
 ```
 
 The hash of the block this transaction is built on. Reaches the VM's block context, and pins
@@ -137,7 +137,7 @@ The witness / private state — most often a snapshot from local storage.
 ### time?
 
 ```ts
-readonly optional time: number;
+readonly time?: number;
 ```
 
 The current time, for the block-time kernel operations. Defaults to now.

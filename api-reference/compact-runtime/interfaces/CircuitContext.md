@@ -1,4 +1,4 @@
-[**@midnight-ntwrk/compact-runtime v0.21.0**](../README.md)
+[**@midnight-ntwrk/compact-runtime v0.22.0**](../README.md)
 
 ***
 
@@ -19,7 +19,7 @@ The external information accessible from within a Compact circuit call
 ### activeContracts?
 
 ```ts
-optional activeContracts: Set<string>;
+activeContracts?: Set<string>;
 ```
 
 The contract addresses currently executing: the entry contract, plus every callee whose call
@@ -51,7 +51,7 @@ Sequence of calls made during the execution of the circuit (including the call f
 ### contractStates?
 
 ```ts
-optional contractStates: Record<string, ContractState>;
+contractStates?: Record<string, ContractState>;
 ```
 
 The deployed state of every cross-contract callee, keyed by address and filled on first
@@ -96,13 +96,23 @@ The current gas costs for every contract in the call tree.
 ### gasLimit?
 
 ```ts
-optional gasLimit: RunningCost;
+gasLimit?: RunningCost;
 ```
 
 The gas limit for this circuit.
 
 ***
 
+### moduleProvider?
+
+```ts
+moduleProvider?: ContractModuleProvider;
+```
+
+The [ContractModuleProvider](ContractModuleProvider.md). Absent unless the execution can make cross-contract calls;
+reaching [crossContractCall](../functions/crossContractCall.md) without one is a `ModuleProviderAbsent` failure.
+
+***
 
 ### queryContexts
 
@@ -117,7 +127,7 @@ The current query context of every contract in the call tree.
 ### stateProvider?
 
 ```ts
-optional stateProvider: ContractStateProvider;
+stateProvider?: ContractStateProvider;
 ```
 
 Can fetch the current state of a contract from the blockchain.
