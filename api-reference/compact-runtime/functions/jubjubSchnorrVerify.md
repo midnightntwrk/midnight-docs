@@ -1,4 +1,4 @@
-[**@midnight-ntwrk/compact-runtime v0.21.0**](../README.md)
+[**@midnight-ntwrk/compact-runtime v0.22.0-rc.0**](../README.md)
 
 ***
 
@@ -11,7 +11,8 @@ function jubjubSchnorrVerify<A>(
    rtType, 
    msg, 
    verifyingKey, 
-   sig): boolean;
+   sig
+): boolean;
 ```
 
 Verifies a Schnorr signature over the JubJub curve.

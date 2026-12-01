@@ -1,4 +1,4 @@
-[**@midnight-ntwrk/compact-runtime v0.21.0**](../README.md)
+[**@midnight-ntwrk/compact-runtime v0.22.0-rc.0**](../README.md)
 
 ***
 
@@ -70,7 +70,7 @@ Get the operation at a specific entry point name
 
 ##### operation
 
-`string` | `Uint8Array`\<`ArrayBufferLike`\>
+`string` \| `Uint8Array`\<`ArrayBufferLike`\>
 
 #### Returns
 
@@ -141,7 +141,7 @@ Set a specific entry point name to contain a given operation
 
 ##### operation
 
-`string` | `Uint8Array`\<`ArrayBufferLike`\>
+`string` \| `Uint8Array`\<`ArrayBufferLike`\>
 
 ##### value
 

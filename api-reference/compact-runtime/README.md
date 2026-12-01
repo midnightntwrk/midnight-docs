@@ -1,6 +1,6 @@
 # Compact runtime API
 
-**@midnight-ntwrk/compact-runtime v0.21.0**
+**@midnight-ntwrk/compact-runtime v0.22.0-rc.0**
 
 ***
 

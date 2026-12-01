@@ -1,4 +1,4 @@
-[**@midnight-ntwrk/compact-runtime v0.21.0**](../README.md)
+[**@midnight-ntwrk/compact-runtime v0.22.0-rc.0**](../README.md)
 
 ***
 
@@ -28,6 +28,24 @@ type SignatureType =
 }
   | {
   tag: "Secp256k1Point";
+}
+  | {
+  tag: "Secp256r1Base";
+}
+  | {
+  tag: "Secp256r1Scalar";
+}
+  | {
+  tag: "Secp256r1Point";
+}
+  | {
+  tag: "Curve25519Base";
+}
+  | {
+  tag: "Curve25519Scalar";
+}
+  | {
+  tag: "Curve25519Point";
 }
   | {
   maxval: string;
@@ -75,7 +93,9 @@ type SignatureType =
 A Compact type as it appears in a circuit signature: a static description, compared structurally.
 `CompactType` in compact-types.ts is the codec for a *value* of one of these.
 
-## Type Declaration
+## Union Members
+
+### Type Literal
 
 ```ts
 {
@@ -83,11 +103,9 @@ A Compact type as it appears in a circuit signature: a static description, compa
 }
 ```
 
-### tag
+***
 
-```ts
-readonly tag: "Boolean";
-```
+### Type Literal
 
 ```ts
 {
@@ -95,11 +113,9 @@ readonly tag: "Boolean";
 }
 ```
 
-### tag
+***
 
-```ts
-readonly tag: "Field";
-```
+### Type Literal
 
 ```ts
 {
@@ -107,11 +123,9 @@ readonly tag: "Field";
 }
 ```
 
-### tag
+***
 
-```ts
-readonly tag: "JubjubScalar";
-```
+### Type Literal
 
 ```ts
 {
@@ -119,11 +133,9 @@ readonly tag: "JubjubScalar";
 }
 ```
 
-### tag
+***
 
-```ts
-readonly tag: "JubjubPoint";
-```
+### Type Literal
 
 ```ts
 {
@@ -131,11 +143,9 @@ readonly tag: "JubjubPoint";
 }
 ```
 
-### tag
+***
 
-```ts
-readonly tag: "Secp256k1Base";
-```
+### Type Literal
 
 ```ts
 {
@@ -143,11 +153,9 @@ readonly tag: "Secp256k1Base";
 }
 ```
 
-### tag
+***
 
-```ts
-readonly tag: "Secp256k1Scalar";
-```
+### Type Literal
 
 ```ts
 {
@@ -155,11 +163,69 @@ readonly tag: "Secp256k1Scalar";
 }
 ```
 
-### tag
+***
+
+### Type Literal
 
 ```ts
-readonly tag: "Secp256k1Point";
+{
+  tag: "Secp256r1Base";
+}
 ```
+
+***
+
+### Type Literal
+
+```ts
+{
+  tag: "Secp256r1Scalar";
+}
+```
+
+***
+
+### Type Literal
+
+```ts
+{
+  tag: "Secp256r1Point";
+}
+```
+
+***
+
+### Type Literal
+
+```ts
+{
+  tag: "Curve25519Base";
+}
+```
+
+***
+
+### Type Literal
+
+```ts
+{
+  tag: "Curve25519Scalar";
+}
+```
+
+***
+
+### Type Literal
+
+```ts
+{
+  tag: "Curve25519Point";
+}
+```
+
+***
+
+### Type Literal
 
 ```ts
 {
@@ -168,21 +234,13 @@ readonly tag: "Secp256k1Point";
 }
 ```
 
-### maxval
-
-```ts
-readonly maxval: string;
-```
-
-### tag
-
-```ts
-readonly tag: "Uint";
-```
-
 `maxval` is the maximum representable value as a decimal string, not a
  width. `Uint<128>` carries 2**128-1, which is not exactly representable
  as a JavaScript number.
+
+***
+
+### Type Literal
 
 ```ts
 {
@@ -191,17 +249,9 @@ readonly tag: "Uint";
 }
 ```
 
-### length
+***
 
-```ts
-readonly length: number;
-```
-
-### tag
-
-```ts
-readonly tag: "Bytes";
-```
+### Type Literal
 
 ```ts
 {
@@ -210,17 +260,9 @@ readonly tag: "Bytes";
 }
 ```
 
-### tag
+***
 
-```ts
-readonly tag: "Opaque";
-```
-
-### tsType
-
-```ts
-readonly tsType: string;
-```
+### Type Literal
 
 ```ts
 {
@@ -230,23 +272,9 @@ readonly tsType: string;
 }
 ```
 
-### length
+***
 
-```ts
-readonly length: number;
-```
-
-### tag
-
-```ts
-readonly tag: "Vector";
-```
-
-### type
-
-```ts
-readonly type: SignatureType;
-```
+### Type Literal
 
 ```ts
 {
@@ -255,17 +283,9 @@ readonly type: SignatureType;
 }
 ```
 
-### tag
+***
 
-```ts
-readonly tag: "Tuple";
-```
-
-### types
-
-```ts
-readonly types: readonly SignatureType[];
-```
+### Type Literal
 
 ```ts
 {
@@ -275,23 +295,9 @@ readonly types: readonly SignatureType[];
 }
 ```
 
-### elements
+***
 
-```ts
-readonly elements: readonly string[];
-```
-
-### name
-
-```ts
-readonly name: string;
-```
-
-### tag
-
-```ts
-readonly tag: "Enum";
-```
+### Type Literal
 
 ```ts
 {
@@ -301,23 +307,9 @@ readonly tag: "Enum";
 }
 ```
 
-### elements
+***
 
-```ts
-readonly elements: readonly NamedSignatureType[];
-```
-
-### name
-
-```ts
-readonly name: string;
-```
-
-### tag
-
-```ts
-readonly tag: "Struct";
-```
+### Type Literal
 
 ```ts
 {
@@ -327,26 +319,12 @@ readonly tag: "Struct";
 }
 ```
 
-### name
-
-```ts
-readonly name: string;
-```
-
-### tag
-
-```ts
-readonly tag: "Alias";
-```
-
-### type
-
-```ts
-readonly type: SignatureType;
-```
-
 Only a `new type` declaration produces this; a transparent alias is
  erased at emission, since it is not a distinct type.
+
+***
+
+### Type Literal
 
 ```ts
 {
@@ -354,22 +332,4 @@ Only a `new type` declaration produces this; a transparent alias is
   name: string;
   tag: "Contract";
 }
-```
-
-### circuits
-
-```ts
-readonly circuits: InterfaceDescriptor;
-```
-
-### name
-
-```ts
-readonly name: string;
-```
-
-### tag
-
-```ts
-readonly tag: "Contract";
 ```

@@ -1,4 +1,4 @@
-[**@midnight-ntwrk/compact-runtime v0.21.0**](../README.md)
+[**@midnight-ntwrk/compact-runtime v0.22.0-rc.0**](../README.md)
 
 ***
 
@@ -10,7 +10,8 @@
 function queryLedgerState(
    circuitContext, 
    partialProofData, 
-   program): AlignedValue | undefined;
+   program
+): AlignedValue | undefined;
 ```
 
 Runs a program (query) against the current ledger state in the given circuit context. Records the transcript in the

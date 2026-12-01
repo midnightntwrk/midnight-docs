@@ -1,4 +1,4 @@
-[**@midnight-ntwrk/compact-runtime v0.21.0**](../README.md)
+[**@midnight-ntwrk/compact-runtime v0.22.0-rc.0**](../README.md)
 
 ***
 
@@ -77,7 +77,8 @@ findPathForLeaf(
    leaf, 
    indexStart?, 
    indexEnd?, 
-   alreadyHashed?): AlignedValue | undefined;
+   alreadyHashed?
+): AlignedValue | undefined;
 ```
 
 **`Internal`**

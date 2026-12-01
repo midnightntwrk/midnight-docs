@@ -1,4 +1,4 @@
-[**@midnight-ntwrk/compact-runtime v0.21.0**](../README.md)
+[**@midnight-ntwrk/compact-runtime v0.22.0-rc.0**](../README.md)
 
 ***
 
@@ -11,7 +11,8 @@ function runProgram(
    initial, 
    ops, 
    cost_model, 
-   gas_limit?): VmResults;
+   gas_limit?
+): VmResults;
 ```
 
 Runs a VM program against an initial stack, with an optional gas limit

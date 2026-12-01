@@ -1,4 +1,4 @@
-[**@midnight-ntwrk/compact-runtime v0.21.0**](../README.md)
+[**@midnight-ntwrk/compact-runtime v0.22.0-rc.0**](../README.md)
 
 ***
 
@@ -145,7 +145,8 @@ inserted commitments
 query(
    ops, 
    cost_model, 
-   gas_limit?): QueryResults;
+   gas_limit?
+): QueryResults;
 ```
 
 Runs a sequence of operations in gather mode, returning the results of the
