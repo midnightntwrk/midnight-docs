@@ -19,9 +19,19 @@ import { useLocation } from '@docusaurus/router';
 // elements is used to assign a numeric `id`.
 const releases = [
   {
+  version: '0.37.0',
+  compactVersion: '0.29.0',
+  status: 'LATEST',
+  date: '01 December 2026',
+  summary: 'Summary of Release 0.37.0',
+  details: [],
+  artifacts: [],
+  link: '/relnotes/compact/toolchain-0.37.0',
+},
+  {
   version: '0.36.1',
   compactVersion: '0.28.0',
-  status: 'LATEST',
+  status: 'UNSUPPORTED',
   date: '11 November 2026',
   summary: 'Patch release: fixes key generation for circuits using JubjubScalar or JubjubPoint, and an internal compiler error with deserialized Boolean values',
   details: [],
