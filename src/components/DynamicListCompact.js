@@ -23,15 +23,17 @@ const releases = [
   compactVersion: '0.29.0',
   status: 'LATEST',
   date: '01 December 2026',
-  summary: 'Summary of Release 0.37.0',
+  summary: 'Language 0.29.0 and Compact runtime 0.22.0: JubjubScalar and Bytes<32> casts, canonicalContractAddress, and breaking checks on constructors, sealed fields, and sha512 inputs',
   details: [],
-  artifacts: [],
+  artifacts: [
+    { name: 'GitHub release', url: 'https://github.com/LFDT-Minokawa/compact/releases/tag/compactc-v0.37.0' },
+  ],
   link: '/relnotes/compact/toolchain-0.37.0',
 },
   {
   version: '0.36.1',
   compactVersion: '0.28.0',
-  status: 'UNSUPPORTED',
+  status: 'SUPPORTED',
   date: '11 November 2026',
   summary: 'Patch release: fixes key generation for circuits using JubjubScalar or JubjubPoint, and an internal compiler error with deserialized Boolean values',
   details: [],
@@ -41,7 +43,7 @@ const releases = [
   {
   version: '0.36.0',
   compactVersion: '0.28.0',
-  status: 'SUPPORTED',
+  status: 'UNSUPPORTED',
   date: '4 November 2026',
   summary: 'First toolchain release for Mainnet, Preview, and Preprod on ledger 9: ZKIR version 3 is the only backend, `--feature-zkir-v3` is removed, and circuits in a contract type cannot be `pure`',
   details: [
