@@ -61,7 +61,7 @@ const releases = [
   },
   {
     version: '5.0.2',
-    status: 'SUPPORTED',
+    status: 'UNSUPPORTED',
     date: '2026-11-19',
     summary: 'Maintenance patch with no API or runtime change: the packages move to npm under the @midnightntwrk scope, dependencies refresh, and releases carry test evidence.',
     details: [
@@ -121,7 +121,7 @@ const releases = [
   },
   {
     version: '4.1.1',
-    status: 'SUPPORTED',
+    status: 'UNSUPPORTED',
     date: '2 June 2026',
     summary: 'Breaking error handling changes, security hardening, qanet support',
     details: [
@@ -140,7 +140,7 @@ const releases = [
   },
   {
     version: '4.1.0',
-    status: 'SUPPORTED',
+    status: 'UNSUPPORTED',
     date: '20 May 2026',
     summary: 'Async Web Crypto storage encryption, midnight-js-protocol package, React Native support, security fixes',
     details: [
@@ -158,7 +158,7 @@ const releases = [
   },
   {
     version: '4.0.4',
-    status: 'SUPPORTED',
+    status: 'UNSUPPORTED',
     date: '1 April 2026',
     summary: 'Barrel package, DApp Connector proof provider, per-recipient encryption key resolution',
     details: [
@@ -175,7 +175,7 @@ const releases = [
   },
   {
     version: '4.0.3',
-    status: 'SUPPORTED',
+    status: 'UNSUPPORTED',
     date: '27 March 2026',
     summary: 'New barrel and wallet-proving packages; publish incomplete, superseded by 4.0.4',
     details: [
@@ -194,7 +194,7 @@ const releases = [
   },
   {
     version: '4.0.2',
-    status: 'SUPPORTED',
+    status: 'UNSUPPORTED',
     date: '24 March 2026',
     summary: 'Summary of Release 4.0.2',
     details: [
@@ -211,7 +211,7 @@ const releases = [
   },
   {
     version: '4.0.1',
-    status: 'SUPPORTED',
+    status: 'UNSUPPORTED',
     date: '20 March 2026',
     summary: 'Summary of Release 4.0.1',
     details: [
