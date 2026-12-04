@@ -8,11 +8,7 @@ sidebar_position: 2
 tags: [tokens, unshielded, compact, tutorial, mint, transfer]
 ---
 
-import Ledger8Banner from '@site/docs/_partials/_ledger8-banner.mdx';
-
 # Create and transfer an unshielded token
-
-<Ledger8Banner />
 
 On Midnight, the privacy model you choose for a token changes how you write its smart contract. This tutorial shows you how to create and transfer an **unshielded** (transparent) token in Compact: one whose balances live on-chain, where anyone can read them.
 
@@ -82,24 +78,22 @@ This section installs the toolchain, starts a local Midnight network, and lays o
 
 Before you begin, make sure you have:
 
-- The **Compact toolchain** installed. Follow [Install the toolchain](/getting-started/installation). This tutorial targets compiler version 0.31.1. If you have a different toolchain version, run `compact update 0.31.1`. Version 0.31.0 could drop a range-check constraint from generated ZK circuits for certain casts, which 0.31.1 fixes.
+- The **Compact toolchain** installed. Follow [Install the toolchain](/getting-started/installation). This tutorial targets compiler version 0.36.1, the toolchain for ledger 9. If you have a different toolchain version, run `compact update 0.36.1`.
 - Docker and Docker Compose v2 (for the local network and the proof server).
-- Node.js 22 or later.
+- Node.js 22.12 or later.
 
 ### Start the local network
 
-This tutorial runs against a local Midnight network. It gives you a genesis wallet that is already funded with NIGHT and registered for fees, so you can deploy in seconds without a faucet. The [midnight-local-dev](https://github.com/midnightntwrk/midnight-local-dev.git) tool starts the node, the indexer, and the proof server in Docker, and initializes that wallet for you.
+This tutorial runs against a local Midnight network. It gives you a genesis wallet that is already funded with NIGHT and registered for fees, so you can deploy in seconds without a faucet. The [midnight-examples](https://github.com/midnightntwrk/midnight-examples) repository has a Docker Compose file that starts the node, the indexer, and the proof server on their ledger 9 versions, and the node funds that wallet at genesis.
 
-Clone it and start it in its **own terminal**:
+Clone it and start the network:
 
 ```bash
-git clone https://github.com/midnightntwrk/midnight-local-dev.git
-cd midnight-local-dev
-npm install
-npm start
+git clone https://github.com/midnightntwrk/midnight-examples.git
+docker compose -f midnight-examples/examples/hello-world/compose.yml up -d --wait
 ```
 
-When prompted, choose to pull the images and start the network. The tool brings up three containers and funds the genesis master wallet (seed `0x00...001`) with NIGHT and registered DUST. Leave this terminal running for the rest of the tutorial.
+Docker pulls the images on the first run. The command brings up three containers and returns once they are healthy. The genesis wallet (seed `0x00...001`) starts with NIGHT and registered DUST. Leave the containers running for the rest of the tutorial. To stop them when you finish, run the same command with `down` in place of `up -d --wait`.
 
 The network exposes:
 
@@ -107,14 +101,14 @@ The network exposes:
 - Indexer: `http://localhost:8088`
 - Proof server: `http://localhost:6300`
 
-Because midnight-local-dev already runs a proof server, you do not start one separately.
+Because the Compose file already runs a proof server, you do not start one separately.
 
 :::info[Prefer Preprod?]
 
-You can run the exact same code against the public **Preprod** network instead of local. In that case you do not run midnight-local-dev. Start a standalone proof server in its own terminal:
+You can run the exact same code against the public **Preprod** network instead of local. In that case you do not start the local network. Start a standalone proof server in its own terminal:
 
 ```bash
-docker run -p 6300:6300 -e MIDNIGHT_PROOF_SERVER_VERBOSE=true midnightntwrk/proof-server:8.1.3
+docker run -p 6300:6300 -e MIDNIGHT_PROOF_SERVER_VERBOSE=true midnightntwrk/proof-server:9.0.2
 ```
 
 and fund your own wallet at the Preprod faucet (covered in [Run it](#run-it)). The flow is identical; it just takes a couple of minutes more than local.
@@ -135,12 +129,12 @@ Install the contract runtime, the contract framework, and the providers:
 
 ```bash
 npm install \
-  @midnight-ntwrk/midnight-js-contracts@4.1.1 \
-  @midnight-ntwrk/midnight-js-indexer-public-data-provider@4.1.1 \
-  @midnight-ntwrk/midnight-js-http-client-proof-provider@4.1.1 \
-  @midnight-ntwrk/midnight-js-node-zk-config-provider@4.1.1 \
-  @midnight-ntwrk/midnight-js-types@4.1.1 \
-  @midnight-ntwrk/midnight-js-utils@4.1.1
+  @midnight-ntwrk/midnight-js-contracts@5.0.1 \
+  @midnight-ntwrk/midnight-js-indexer-public-data-provider@5.0.1 \
+  @midnight-ntwrk/midnight-js-http-client-proof-provider@5.0.1 \
+  @midnight-ntwrk/midnight-js-node-zk-config-provider@5.0.1 \
+  @midnight-ntwrk/midnight-js-types@5.0.1 \
+  @midnight-ntwrk/midnight-js-utils@5.0.1
 ```
 
 The steps below use the **local** network by default. To run against **Preprod** instead, set `MIDNIGHT_NETWORK=preprod` when you run the script, and set `BLOCKFROST_PROJECT_ID` to a Blockfrost **Midnight Preprod** project token, because Blockfrost serves the Preprod indexer and node RPC. See [Getting a Blockfrost project token](../guides/networks-and-environments#getting-a-blockfrost-project-token). Nothing else changes.
@@ -161,7 +155,7 @@ Open `contracts/unshielded-token.compact` in your editor and add each block belo
 Start the file with the language version and the standard library:
 
 ```compact
-pragma language_version 0.23;
+pragma language_version 0.28;
 
 import CompactStandardLibrary;
 ```
@@ -288,33 +282,31 @@ Add the wallet SDK, the supporting libraries the harness imports, and tsx to run
 
 ```bash
 npm install \
-  @midnight-ntwrk/wallet-sdk@1.2.0 \
-  @midnight-ntwrk/testkit-js@4.1.1 \
-  @midnight-ntwrk/midnight-js-protocol@4.1.1 \
-  @midnight-ntwrk/midnight-js-network-id@4.1.1 \
-  @midnight-ntwrk/midnight-js-level-private-state-provider@4.1.1 \
+  @midnightntwrk/wallet-sdk@2.0.1 \
+  @midnight-ntwrk/testkit-js@5.0.1 \
+  @midnight-ntwrk/midnight-js-protocol@5.0.1 \
+  @midnight-ntwrk/midnight-js-level-private-state-provider@5.0.1 \
   rxjs@7.8.2 pino@10.3.1 pino-pretty@13.1.3 ws@8.21.0
 npm install --save-dev tsx@4.22.4
 ```
 
-The `wallet-sdk` version matters here. Pin it exactly to 1.2.0, the version listed in the [compatibility matrix](/relnotes/support-matrix). npm's `latest` dist-tag still points at 1.1.0, so installing without an exact version would silently resolve to an older release.
+The `wallet-sdk` scope matters here. Install it from `@midnightntwrk`, without the hyphen that the Midnight.js packages keep. That is the name testkit-js 5.0.1 depends on, so your code and the testkit share one copy of the wallet SDK. Pin it exactly to 2.0.1, the version listed in the [compatibility matrix](/relnotes/support-matrix).
 
 For reference, your `package.json` dependencies should now read:
 
 ```json
 {
   "dependencies": {
-    "@midnight-ntwrk/midnight-js-contracts": "4.1.1",
-    "@midnight-ntwrk/midnight-js-http-client-proof-provider": "4.1.1",
-    "@midnight-ntwrk/midnight-js-indexer-public-data-provider": "4.1.1",
-    "@midnight-ntwrk/midnight-js-level-private-state-provider": "4.1.1",
-    "@midnight-ntwrk/midnight-js-network-id": "4.1.1",
-    "@midnight-ntwrk/midnight-js-node-zk-config-provider": "4.1.1",
-    "@midnight-ntwrk/midnight-js-protocol": "4.1.1",
-    "@midnight-ntwrk/midnight-js-types": "4.1.1",
-    "@midnight-ntwrk/midnight-js-utils": "4.1.1",
-    "@midnight-ntwrk/testkit-js": "4.1.1",
-    "@midnight-ntwrk/wallet-sdk": "1.2.0",
+    "@midnight-ntwrk/midnight-js-contracts": "5.0.1",
+    "@midnight-ntwrk/midnight-js-http-client-proof-provider": "5.0.1",
+    "@midnight-ntwrk/midnight-js-indexer-public-data-provider": "5.0.1",
+    "@midnight-ntwrk/midnight-js-level-private-state-provider": "5.0.1",
+    "@midnight-ntwrk/midnight-js-node-zk-config-provider": "5.0.1",
+    "@midnight-ntwrk/midnight-js-protocol": "5.0.1",
+    "@midnight-ntwrk/midnight-js-types": "5.0.1",
+    "@midnight-ntwrk/midnight-js-utils": "5.0.1",
+    "@midnight-ntwrk/testkit-js": "5.0.1",
+    "@midnightntwrk/wallet-sdk": "2.0.1",
     "pino": "10.3.1",
     "pino-pretty": "13.1.3",
     "rxjs": "7.8.2",
@@ -407,28 +399,32 @@ Create `src/wallet.ts`:
 touch src/wallet.ts
 ```
 
-This is the most boilerplate of the support files: it builds a wallet on the wallet-sdk facade and adapts it to the `WalletProvider` and `MidnightProvider` interfaces the contract framework expects. Copy it as-is; you reuse it unchanged in the shielded tutorial.
+This is the most boilerplate of the support files: it builds a wallet on the wallet-sdk facade and gives it the `balanceTx` and `submitTx` methods the contract framework calls. Copy it as-is; you reuse it unchanged in the shielded tutorial.
 
 ```typescript
 import {
   type CoinPublicKey,
-  DustSecretKey,
   type EncPublicKey,
   type FinalizedTransaction,
   LedgerParameters,
+  Transaction,
   ZswapSecretKeys,
-} from '@midnight-ntwrk/midnight-js-protocol/ledger';
+} from '@midnight-ntwrk/midnight-js-protocol/v9';
 import {
-  type MidnightProvider,
-  type UnboundTransaction,
-  type WalletProvider,
+  type LedgerTransaction,
+  type Ledger9WalletProvider,
+  type TransactionAnswer,
 } from '@midnight-ntwrk/midnight-js-types';
 import { ttlOneHour } from '@midnight-ntwrk/midnight-js-utils';
 import {
+  DefaultForkSchedule,
+  ProtocolVersion,
+  WalletTransaction,
   type WalletFacade,
   type FacadeState,
   type UnshieldedKeystore,
-} from '@midnight-ntwrk/wallet-sdk';
+  type WalletSeeds,
+} from '@midnightntwrk/wallet-sdk';
 import {
   type DustWalletOptions,
   type EnvironmentConfiguration,
@@ -441,19 +437,20 @@ export type WalletSecret =
   | { kind: 'seed'; value: string }
   | { kind: 'mnemonic'; value: string };
 
-export class MidnightWalletProvider implements MidnightProvider, WalletProvider {
+export class MidnightWalletProvider implements Ledger9WalletProvider {
   readonly wallet: WalletFacade;
   readonly unshieldedKeystore: UnshieldedKeystore;
+  private readonly zswapSecretKeys: ZswapSecretKeys;
 
   private constructor(
     private readonly logger: Logger,
     wallet: WalletFacade,
-    private readonly zswapSecretKeys: ZswapSecretKeys,
-    private readonly dustSecretKey: DustSecretKey,
+    private readonly seeds: WalletSeeds,
     unshieldedKeystore: UnshieldedKeystore,
   ) {
     this.wallet = wallet;
     this.unshieldedKeystore = unshieldedKeystore;
+    this.zswapSecretKeys = ZswapSecretKeys.fromSeed(seeds.shielded);
   }
 
   getCoinPublicKey(): CoinPublicKey {
@@ -464,28 +461,41 @@ export class MidnightWalletProvider implements MidnightProvider, WalletProvider 
     return this.zswapSecretKeys.encryptionPublicKey;
   }
 
+  // Midnight.js 5 passes transactions as handles tagged with their ledger era.
+  // Decode the ledger 9 transaction, let the wallet balance it at the chain's
+  // current protocol version, and hand back the finalized transaction.
   async balanceTx(
-    tx: UnboundTransaction,
+    handle: LedgerTransaction<'Unbound', 'v9'>,
     ttl: Date = ttlOneHour(),
-  ): Promise<FinalizedTransaction> {
+  ): Promise<TransactionAnswer> {
+    const tx = Transaction.deserialize('signature', 'proof', 'pre-binding', handle.serialize());
+    const active = await this.activeProtocolVersion();
     const recipe = await this.wallet.balanceUnboundTransaction(
-      tx,
-      {
-        shieldedSecretKeys: this.zswapSecretKeys,
-        dustSecretKey: this.dustSecretKey,
-      },
+      WalletTransaction.adopt('Unbound', tx, active),
       { ttl },
     );
-    return await this.wallet.finalizeRecipe(recipe);
+    const finalized = await this.wallet.finalizeRecipe(recipe);
+    const unwrapped = WalletTransaction.unwrapWithin<FinalizedTransaction>(
+      finalized,
+      ProtocolVersion.epochOf(active, DefaultForkSchedule.v9),
+    );
+    if (unwrapped._tag === 'Left') throw unwrapped.left;
+    return unwrapped.right;
   }
 
-  submitTx(tx: FinalizedTransaction): Promise<string> {
-    return this.wallet.submitTransaction(tx);
+  async submitTx(handle: LedgerTransaction<'Finalized', 'v9'>): Promise<string> {
+    const tx = Transaction.deserialize('signature', 'proof', 'binding', handle.serialize());
+    const active = await this.activeProtocolVersion();
+    return this.wallet.submitTransaction(WalletTransaction.adopt('Finalized', tx, active));
+  }
+
+  private async activeProtocolVersion(): Promise<ProtocolVersion.ProtocolVersion> {
+    return (await Rx.firstValueFrom(this.wallet.state())).activeProtocolVersion;
   }
 
   async start(): Promise<void> {
     this.logger.info('Starting wallet...');
-    await this.wallet.start(this.zswapSecretKeys, this.dustSecretKey);
+    await this.wallet.start(this.seeds);
   }
 
   async stop(): Promise<void> {
@@ -510,28 +520,13 @@ export class MidnightWalletProvider implements MidnightProvider, WalletProvider 
         ? base.withMnemonic(secret.value)
         : base.withSeed(secret.value);
 
-    const buildResult = await builder.buildWithoutStarting();
-    const { wallet, seeds, keystore } = buildResult as {
-      wallet: WalletFacade;
-      seeds: {
-        masterSeed: string;
-        shielded: Uint8Array;
-        dust: Uint8Array;
-      };
-      keystore: UnshieldedKeystore;
-    };
+    const { wallet, seeds, keystore } = await builder.buildWithoutStarting();
 
     logger.info(
       `Wallet built from ${secret.kind}; master seed: ${seeds.masterSeed.slice(0, 8)}...`,
     );
 
-    return new MidnightWalletProvider(
-      logger,
-      wallet,
-      ZswapSecretKeys.fromSeed(seeds.shielded),
-      DustSecretKey.fromSeed(seeds.dust),
-      keystore,
-    );
+    return new MidnightWalletProvider(logger, wallet, seeds, keystore);
   }
 }
 
@@ -559,9 +554,9 @@ export async function syncWallet(
         emissionCount++;
         // Heartbeat every 200 updates so a long sync shows progress without flooding the console.
         if (emissionCount % 200 === 0) {
-          const shielded = isProgressStrictlyComplete(state.shielded.state.progress);
+          const shielded = isProgressStrictlyComplete(state.shielded.progress);
           const unshielded = isProgressStrictlyComplete(state.unshielded.progress);
-          const dust = isProgressStrictlyComplete(state.dust.state.progress);
+          const dust = isProgressStrictlyComplete(state.dust.progress);
           logger.info(`Still syncing: shielded=${shielded}, unshielded=${unshielded}, dust=${dust}`);
         }
       }),
@@ -570,7 +565,7 @@ export async function syncWallet(
       // "strictly complete", which would hang this wait forever.
       Rx.filter(
         (state: FacadeState) =>
-          isProgressStrictlyComplete(state.shielded.state.progress) &&
+          isProgressStrictlyComplete(state.shielded.progress) &&
           isProgressStrictlyComplete(state.unshielded.progress),
       ),
       Rx.tap(() => logger.info('Wallet synced.')),
@@ -594,10 +589,14 @@ Create `src/providers.ts`:
 touch src/providers.ts
 ```
 
-This assembles the provider set the framework uses: public state from the indexer, proofs from the proof server, ZK config from the compiled output, and the wallet you just built:
+This assembles the provider set the framework uses: public state from the indexer, proofs from the proof server, ZK config from the compiled output, the wallet you just built, and a `config` entry that carries the network ID:
 
 ```typescript
-import { type MidnightProviders } from '@midnight-ntwrk/midnight-js-types';
+import {
+  createLedger9MidnightProvider,
+  createLedger9WalletProvider,
+  type MidnightProviders,
+} from '@midnight-ntwrk/midnight-js-types';
 import { indexerPublicDataProvider } from '@midnight-ntwrk/midnight-js-indexer-public-data-provider';
 import { httpClientProofProvider } from '@midnight-ntwrk/midnight-js-http-client-proof-provider';
 import { NodeZkConfigProvider } from '@midnight-ntwrk/midnight-js-node-zk-config-provider';
@@ -631,13 +630,17 @@ export function buildProviders(
       config.proofServer,
       zkConfigProvider,
     ),
-    walletProvider: wallet,
-    midnightProvider: wallet,
+    // Midnight.js 5 tags providers with the ledger eras they serve. The wallet
+    // is ledger 9 only, so these two calls lift it into the tagged interfaces.
+    walletProvider: createLedger9WalletProvider(wallet),
+    midnightProvider: createLedger9MidnightProvider((tx) => wallet.submitTx(tx)),
+    // The network ID and the transaction lifetime travel with the provider set.
+    config: { networkId: config.networkId, ttlSeconds: 3600 },
   };
 }
 ```
 
-This token keeps no private state, but the framework still expects a private-state provider, so you include one. It stays empty.
+This token keeps no private state, but the framework still expects a private-state provider, so you include one. It stays empty. Midnight.js reads the network ID from `config`, along with `ttlSeconds`, which sets how long a built transaction stays valid.
 
 ### Wrap the compiled contract
 
@@ -650,7 +653,7 @@ touch src/contract.ts
 It imports the generated contract and turns it into a deployable unit:
 
 ```typescript
-import { CompiledContract } from '@midnight-ntwrk/midnight-js-protocol/compact-js';
+import { CompiledContract } from '@midnight-ntwrk/midnight-js-protocol/v9/compact-js';
 import path from 'node:path';
 
 export { Contract, ledger, type Ledger } from './managed/unshielded-token/contract/index.js';
@@ -688,11 +691,11 @@ import { WebSocket } from 'ws';
 import { firstValueFrom } from 'rxjs';
 import { filter, timeout as rxTimeout } from 'rxjs/operators';
 import pino from 'pino';
-import { setNetworkId } from '@midnight-ntwrk/midnight-js-network-id';
 import { deployContract, submitCallTx } from '@midnight-ntwrk/midnight-js-contracts';
 import { type EnvironmentConfiguration } from '@midnight-ntwrk/testkit-js';
-import { UnshieldedAddress } from '@midnight-ntwrk/wallet-sdk';
-import { unshieldedToken } from '@midnight-ntwrk/midnight-js-protocol/ledger';
+import { UnshieldedAddress } from '@midnightntwrk/wallet-sdk';
+import { unshieldedToken } from '@midnight-ntwrk/midnight-js-protocol/v9';
+import { ContractState } from '@midnight-ntwrk/midnight-js-protocol/v9/compact-runtime';
 import { toHex, fromHex } from '@midnight-ntwrk/midnight-js-utils';
 import { getConfig } from './config.js';
 import { MidnightWalletProvider, syncWallet } from './wallet.js';
@@ -709,7 +712,6 @@ Build the wallet from your seed, start it, and print its address so you can fund
 
 ```typescript
 const config = getConfig();
-setNetworkId(config.networkId);
 
 const env: EnvironmentConfiguration = {
   walletNetworkId: config.networkId,
@@ -779,7 +781,7 @@ if (unregistered.length > 0) {
   const recipe = await wallet.wallet.registerNightUtxosForDustGeneration(
     unregistered,
     wallet.unshieldedKeystore.getPublicKey(),
-    (payload: Uint8Array) => wallet.unshieldedKeystore.signData(payload),
+    (payload: Uint8Array) => wallet.unshieldedKeystore.signDataAsync(payload),
   );
   const finalized = await wallet.wallet.finalizeRecipe(recipe);
   const txId = await wallet.wallet.submitTransaction(finalized);
@@ -840,14 +842,16 @@ const contractAddress = deployed.deployTxData.public.contractAddress;
 logger.info(`Deployed at ${contractAddress}`);
 
 async function readLedger() {
-  const state = await providers.publicDataProvider.queryContractState(contractAddress);
-  return ledger(state!.data);
+  const read = await providers.publicDataProvider.queryContractState(contractAddress);
+  // The state arrives serialized and tagged with its ledger era, so decode it
+  // with the ledger 9 runtime before handing it to ledger().
+  return ledger(read!.contractState.deserialize({ v9: ContractState }).data);
 }
 
 logger.info(`initialized at deploy: ${(await readLedger()).initialized}`); // false
 ```
 
-`deployContract` returns the on-chain address, and `args` carries the constructor arguments, here the owner secret. The constructor stores only the secret's hash; the secret itself never leaves the script. `queryContractState` fetches the contract's public state, and `ledger(...)` decodes it into the fields you declared. Right after deployment, `initialized` is false.
+`deployContract` returns the on-chain address, and `args` carries the constructor arguments, here the owner secret. The constructor stores only the secret's hash; the secret itself never leaves the script. `queryContractState` fetches the contract's public state as bytes tagged with their ledger era, `deserialize` turns them into a ledger 9 `ContractState`, and `ledger(...)` decodes its data into the fields you declared. Right after deployment, `initialized` is false.
 
 Mint the supply, then read the state back to confirm the token exists:
 
@@ -906,7 +910,7 @@ A UserAddress circuit argument is an object of the form `{ bytes: Uint8Array }`,
 
 ### Run it
 
-With the local network running in its own terminal, run the deploy script against it using the genesis wallet seed:
+With the local network running, run the deploy script against it using the genesis wallet seed:
 
 ```bash
 MIDNIGHT_NETWORK=local \
@@ -914,7 +918,7 @@ MIDNIGHT_SEED=0000000000000000000000000000000000000000000000000000000000000001 \
 npx tsx src/deploy.ts
 ```
 
-That seed is the local network's genesis wallet, which midnight-local-dev already funded with NIGHT and registered for DUST. The script syncs, sees the funds, waits a few seconds for DUST, then deploys, mints, and transfers. You should see the contract address, `initialized` flipping to true after the mint, and a wallet balance of 100 after the transfer. You have now created an unshielded token and moved it, end to end.
+That seed is the local network's genesis wallet, which starts funded with NIGHT and registered for DUST. The script syncs, sees the funds, waits a few seconds for DUST, then deploys, mints, and transfers. You should see the contract address, `initialized` flipping to true after the mint, and a wallet balance of 100 after the transfer. You have now created an unshielded token and moved it, end to end.
 
 #### Run against Preprod instead
 
