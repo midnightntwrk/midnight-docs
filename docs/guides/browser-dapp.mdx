@@ -25,7 +25,7 @@ These apply to every procedure in this guide:
 - A browser wallet that implements DApp Connector API 4.x, such as [Lace](https://chromewebstore.google.com/detail/lace/gafhhkghbfjjkeiendhlofajokpaflmk), set to the network you target.
 - NIGHT in that wallet, registered for DUST generation, because every deploy and call pays a fee in DUST. [Funding a wallet](./acquire-tokens) covers the faucet and the registration.
 - On Preprod, a Blockfrost project ID for the **Midnight Preprod** network, because the page reads public state from the Blockfrost indexer. See [Getting a Blockfrost project token](./networks-and-environments#getting-a-blockfrost-project-token).
-- A [proof server](./local-proving#connecting-a-dapp-to-a-local-proof-server) running on your machine. Lace 2.5.2 sends proving requests to the proof server address in its Midnight settings, `http://localhost:6300`.
+- [Proof server](./local-proving#connecting-a-dapp-to-a-local-proof-server) 9.0.2 running on your machine. Lace 2.5.2 sends proving requests to the proof server address in its Midnight settings, `http://localhost:6300` by default.
 
 {/* _mod-docs-content-type: CONCEPT */}
 ## How the page and the wallet share the work
@@ -65,7 +65,7 @@ Create a Vite project, add the Midnight.js packages, compile the contract, and p
    npm install
    ```
 
-2. Install the DApp Connector types, the Midnight.js packages, `buffer`, and `events`, pinned to the versions this guide uses. The DApp Connector package is in the `@midnightntwrk` scope, with no hyphen, unlike the Midnight.js packages next to it:
+2. Install the DApp Connector types and the Midnight.js packages at the versions this guide uses, plus `buffer` and `events`. The DApp Connector package is in the `@midnightntwrk` scope, with no hyphen, unlike the Midnight.js packages next to it:
 
    ```bash
    npm install @midnightntwrk/dapp-connector-api@4.1.0 @midnight-ntwrk/midnight-js-contracts@5.0.1 \
@@ -217,16 +217,17 @@ Find the wallet, connect to it with the network ID you target, and keep that ID 
    import { connectWallet, findWallets } from './wallet';
    ```
 
-3. Add a helper that runs a button's action and logs any failure, and the handler for the **Connect wallet** button, above the `log('Ready')` line. Wallet errors are not instances of a class your page can import. The helper checks the `type` field instead of using `instanceof`, as the DApp Connector API recommends. Midnight.js wraps an error that the wallet raises during a deploy or a call, so the helper also reads the wallet's message from `cause`:
+3. Add a helper that runs a button's action and logs any failure, and the handler for the **Connect wallet** button, above the `log('Ready')` line. Wallet errors are not instances of a class your page can import. The helper checks the `type` field instead of using `instanceof`, as the DApp Connector API recommends. Midnight.js wraps an error that the wallet raises during a deploy or a call in a `ProviderFailedError`, so for that error the helper reads the wallet's message from `cause`:
 
    ```typescript title="src/main.ts"
    const run = (id: string, action: () => Promise<void>) =>
      $(id).addEventListener('click', () => {
        action().catch((error: unknown) => {
          // Wallet errors carry type DAppConnectorAPIError and a reason. Some browser errors have a name and no message.
-         // Midnight.js wraps an error the wallet raises during a deploy or call and keeps the wallet's message on cause.
+         // Midnight.js wraps an error the wallet raises during a deploy or call in a ProviderFailedError and keeps the wallet's message on cause.
          const { type, reason, message, name, cause } = error as Partial<APIError> & { cause?: Error };
-         log(`${id} failed: ${type === 'DAppConnectorAPIError' ? reason : cause?.message || message || name}`);
+         const fromWallet = name === 'ProviderFailedError' ? cause?.message : undefined;
+         log(`${id} failed: ${type === 'DAppConnectorAPIError' ? reason : fromWallet || message || name}`);
        });
      });
 
