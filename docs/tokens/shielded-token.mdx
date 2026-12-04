@@ -331,7 +331,7 @@ import { createShieldedTokenPrivateState } from './witnesses.js';
 const logger = pino({ level: 'info', transport: { target: 'pino-pretty' } });
 ```
 
-Next, build the wallet from the seed, print its address so you can fund it, wait for NIGHT to arrive, sync the unshielded channel, register that NIGHT for DUST, and poll until DUST is available.
+Next, build the wallet from the seed, print its address so you can fund it, wait for NIGHT to arrive, sync the unshielded channel, register that NIGHT for DUST, and poll until the wallet holds enough DUST.
 
 This is the same funding flow as the unshielded tutorial, included here in full:
 
@@ -412,9 +412,11 @@ if (unregistered.length > 0) {
   logger.info('NIGHT is already registered for DUST generation.');
 }
 
-// 4) Wait until DUST is spendable. Poll the balance rather than holding a
-//    subscription open, which keeps memory flat on a long wait.
+// 4) Wait until the wallet holds enough DUST to pay for the transactions
+//    below. Poll the balance rather than holding a subscription open, which
+//    keeps memory flat on a long wait.
 logger.info('Waiting for DUST to be generated from your NIGHT...');
+const dustNeeded = 5n * 10n ** 15n; // 5 DUST, in SPECK
 const dustDeadline = Date.now() + 30 * 60_000;
 let dustBalance = 0n;
 while (Date.now() < dustDeadline) {
@@ -425,16 +427,16 @@ while (Date.now() < dustDeadline) {
     dustBalance = 0n;
   }
   logger.info(`  dust balance: ${dustBalance}`);
-  if (dustBalance > 0n) break;
+  if (dustBalance >= dustNeeded) break;
   await new Promise((r) => setTimeout(r, 15_000));
 }
-if (dustBalance <= 0n) {
+if (dustBalance < dustNeeded) {
   throw new Error('Timed out waiting for DUST to be generated.');
 }
 logger.info(`DUST available: ${dustBalance}`);
 ```
 
-On the local network the genesis wallet is already funded and registered, so the NIGHT wait returns immediately, registration reports it is already done, and DUST appears within a few seconds.
+On the local network the genesis wallet is already funded and registered, so the NIGHT wait returns immediately, registration reports it is already done, and the DUST wait passes on the first poll.
 
 Now the shielded-specific part. Build the providers, deploy the contract with the private state, and read the initial state:
 

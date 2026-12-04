@@ -795,12 +795,14 @@ Fees on Midnight are paid in DUST, and registering NIGHT generates DUST. Freshly
 
 The filter checks the token type as well as the registration flag. You can register only NIGHT for DUST generation, and the wallet SDK rejects the whole call if any other token type slips in. The type check matters on a re-run: once your wallet holds the token you mint below, those UTXOs also report `registeredForDustGeneration === false`, and without the `nightRaw` check the script would pass them to the registration call and crash it.
 
-Poll until DUST appears, so the wallet can pay for the transactions that follow:
+Poll until the wallet holds enough DUST to pay for the transactions that follow:
 
 ```typescript
-// 4) Wait until DUST is spendable. Poll the balance rather than holding a
-//    subscription open, which keeps memory flat on a long wait.
+// 4) Wait until the wallet holds enough DUST to pay for the transactions
+//    below. Poll the balance rather than holding a subscription open, which
+//    keeps memory flat on a long wait.
 logger.info('Waiting for DUST to be generated from your NIGHT...');
+const dustNeeded = 5n * 10n ** 15n; // 5 DUST, in SPECK
 const dustDeadline = Date.now() + 30 * 60_000;
 let dustBalance = 0n;
 while (Date.now() < dustDeadline) {
@@ -811,16 +813,16 @@ while (Date.now() < dustDeadline) {
     dustBalance = 0n;
   }
   logger.info(`  dust balance: ${dustBalance}`);
-  if (dustBalance > 0n) break;
+  if (dustBalance >= dustNeeded) break;
   await new Promise((r) => setTimeout(r, 15_000));
 }
-if (dustBalance <= 0n) {
+if (dustBalance < dustNeeded) {
   throw new Error('Timed out waiting for DUST to be generated.');
 }
 logger.info(`DUST available: ${dustBalance}`);
 ```
 
-DUST generates from registered NIGHT over a short period, so the balance starts at 0 and climbs. The script polls every 15 seconds until it goes positive. On local this takes a few seconds; on Preprod expect about 1 to 2 minutes, which is mostly block confirmation plus wallet sync, because DUST itself accrues every second once the registration transaction is on-chain. With the 5,000 tNIGHT from one faucet request, that accrual is roughly 2.5 tDUST per minute, capping at 5 tDUST per tNIGHT after about a week. By the time the balance goes positive, you already hold far more than the deployment and calls below cost.
+DUST generates from registered NIGHT over a short period, so the balance starts at 0 and climbs. The script polls every 15 seconds until the wallet holds 5 DUST. A balance that has only just turned positive is not enough, because the deployment below costs a few DUST on ledger 9. On local the genesis wallet already holds far more than that, so the first poll passes. On a newly funded wallet, DUST accrues every second once the registration transaction is on-chain. With the 5,000 tNIGHT from one faucet request, that accrual is roughly 2.5 tDUST per minute, so the wait takes about two minutes, and the balance caps at 5 tDUST per tNIGHT after about a week.
 
 Build the providers, deploy the contract, and read its initial state:
 
