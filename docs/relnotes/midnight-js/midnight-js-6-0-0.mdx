@@ -99,7 +99,7 @@ Midnight.js doesn't store this state for you. With the `FailFallible` status, pa
 
 ### Pass a pino logger directly
 
-`@midnightntwrk/midnight-js-types` adds `MidnightLogger`, a logger with optional `debug`, `info`, `warn`, and `error` methods that take structured fields first and a message second. A pino instance fits it, so you no longer need the `@midnightntwrk/midnight-js-logger-provider` wrapper.
+`@midnightntwrk/midnight-js-types` adds `MidnightLogger`, a logger with optional `debug`, `info`, `warn`, and `error` methods that take structured fields first and a message second. A pino instance fits it, and pino already fit `loggerProvider`. Pass pino directly instead of through the `@midnightntwrk/midnight-js-logger-provider` wrapper.
 
 ```typescript
 import pino from 'pino';
@@ -120,7 +120,7 @@ The indexer provider is built on its own, so pass the logger to it through the n
 - The `@midnightntwrk/midnight-js-logger-provider` wrapper passed all the arguments of a log call to pino as one array. Log lines had no `msg`, an `Error` came out as `{}`, and pino's `redact` option didn't hide the fields it named. The wrapper now forwards the arguments as given.
 - For a `FailFallible` deploy, `TxFailedError` said that the contract may exist on chain and that a second deploy would leave two copies. A deploy runs in the fallible phase, so that was wrong. When the record holds exactly one fallible segment, the message now says that the contract wasn't deployed, or that a maintenance update wasn't applied. Otherwise, it says that the operation may have landed and asks you to read the chain.
 - With two installed copies of `@midnightntwrk/midnight-js-utils` or `@midnightntwrk/midnight-js-types`, a failed read of the artifacts' runtime version could surface as a raw provider error instead of `EraMismatchError`. Midnight.js now matches these errors by their code.
-- A logger that throws no longer replaces the original error of a contract-scoped transaction, and no longer stops the indexer socket from closing.
+- A logger that throws no longer replaces the original error of a contract-scoped transaction. The indexer provider's new `logger` option has the same guard, so a logger that throws can't stop the socket from closing.
 - testkit-js logged the wallet's master seed in plain text at the info level, in `MidnightWalletProvider.build()` and in `FluentWalletBuilder.withRandomSeed()`. Neither logs the seed now. Logs written by earlier versions still contain those seeds. `build()` still returns the seed in `seeds`.
 
 ## Deprecations
@@ -129,7 +129,7 @@ These still work in 6.0.0. The source marks them for removal in the next major r
 
 | Deprecated | Use instead |
 |---|---|
-| The `@midnightntwrk/midnight-js-logger-provider` package | Pass a pino instance, or any `MidnightLogger`, as `loggerProvider` |
+| The `@midnightntwrk/midnight-js-logger-provider` package | Pass a pino instance as `loggerProvider` |
 | `LogLevel` and `LoggerProvider.isLevelEnabled` in `@midnightntwrk/midnight-js-types` | Nothing. Midnight.js doesn't read log levels |
 | `RetainedLedgerEra` and `RETAINED_LEDGER_ERAS` in `@midnightntwrk/midnight-js-protocol/version` | `Exclude<LedgerEra, CurrentLedgerEra>`, and `LEDGER_ERAS` filtered to leave out `CURRENT_LEDGER_ERA` |
 
@@ -139,7 +139,7 @@ Midnight.js doesn't remove or rename any export of its own. The break is in the 
 
 ### Ledger 9 contracts need Compact toolchain 0.37.0
 
-Midnight.js reads the Compact runtime version from `compiler/contract-info.json` in your compile output and uses it to pick the ledger. The versions it knows changed:
+Midnight.js reads the Compact runtime version from your compile output and uses it to pick the ledger. It reads `compiler/contract-manifest.json`, and falls back to `compiler/contract-info.json` for artifacts without a manifest, such as toolchain 0.31.x output. The versions it knows changed:
 
 | Compact runtime in the artifacts | Built by | 5.0.3 | 6.0.0 |
 |---|---|---|---|
@@ -147,7 +147,7 @@ Midnight.js reads the Compact runtime version from `compiler/contract-info.json`
 | 0.21.x | Toolchain 0.36.0 or 0.36.1 | Ledger 9 | Refused |
 | 0.22.x | Toolchain 0.37.0 | Refused | Ledger 9 |
 
-With artifacts from toolchain 0.36.x, every contract operation in 6.0.0 throws `EraMismatchError` with the reason `unknown-artifact-runtime-version`. That includes deploy, find, call, and maintenance. The message ends with the version it found:
+With artifacts from toolchain 0.36.x, a DApp on 6.0.0 fails in one of two places. Which one depends on the Compact runtime that the compiled contract loads. With runtime 0.22.0, importing the contract throws `Version mismatch: compiled code expects 0.21.0, runtime is 0.22.0`. With runtime 0.21.0, for example from a pin in your `package.json`, the import works. Every contract operation then throws `EraMismatchError` with the reason `unknown-artifact-runtime-version`. That includes deploy, find, call, and maintenance. The `EraMismatchError` message ends with the version it found:
 
 ```text
 EraMismatchError: These artifacts declare a compact-runtime this version of midnight-js places on no ledger era, so no pipeline can be chosen for them. Upgrade midnight-js to one that knows this toolchain, or rebuild the contract with a toolchain this version supports. The artifacts declare compact-runtime 0.21.0.
@@ -243,6 +243,8 @@ Compact.js also removed `CompactRuntime.sampleSigningKey`, so it's gone from `@m
 
 3. Recompile every ledger 9 contract, then check the runtime version in its artifacts.
 
+   Toolchain 0.37.0 implements language version 0.29.0. If a contract pins an earlier version, such as `pragma language_version 0.28;`, the compiler stops with `language version 0.29.0 mismatch`. Change the pragma first, for example to `pragma language_version >= 0.28;`.
+
    ```bash
    compact compile src/counter.compact src/managed/counter
    grep '"runtime-version"' src/managed/counter/compiler/contract-info.json
@@ -280,6 +282,7 @@ Run proof server 9.0.2 and Wallet SDK 2.0.1 with this release, unchanged from 5.
 
 - A trie insert in the ledger can produce a malformed trie that fails to deserialize. The full fix needs a hard fork. See [midnight-ledger#865](https://github.com/midnightntwrk/midnight-ledger/issues/865).
 - For a `FailFallible` deploy or maintenance update, the `TxFailedError` message still says that some of the operation's effects may be on chain. That sentence sits right before the new one, which says that the contract wasn't deployed or the update wasn't applied. The new one is right. See [midnight-js#1790](https://github.com/midnightntwrk/midnight-js/issues/1790).
+- `TxFailedError` is the only error that carries the computed private state. Midnight.js still drops that state when something else fails after submission, such as the wait for the transaction or a private state write. A ledger 9 deploy can also lose its signing key that way. See [midnight-js#1807](https://github.com/midnightntwrk/midnight-js/issues/1807).
 
 ## Links and references
 
