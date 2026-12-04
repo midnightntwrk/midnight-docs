@@ -32,7 +32,7 @@ const releases = [
       'A pino instance works as `loggerProvider`; the `@midnightntwrk/midnight-js-logger-provider` wrapper is deprecated',
       'testkit-js no longer logs the wallet seed',
       'Compact.js 6.1.0 and Platform JS 4.0.0 move to the `@midnightntwrk` scope; ledger-v9 1.0.2 and onchain-runtime-v4 4.0.2 stay',
-      'No exported name is removed or renamed; contracts deployed before the ledger 9 upgrade keep their toolchain 0.31.x artifacts',
+      'No Midnight.js export is removed or renamed, but the re-exported Compact.js drops `CompactRuntime.sampleSigningKey`; contracts deployed before the ledger 9 upgrade keep their toolchain 0.31.x artifacts',
     ],
     artifacts: [
       { name: 'GitHub release', url: 'https://github.com/midnightntwrk/midnight-js/releases/tag/v6.0.0' },
