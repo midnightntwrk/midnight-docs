@@ -24,7 +24,8 @@
 //
 // Runs weekly via .github/workflows/matrix-drift.yml.
 
-import { readFileSync, existsSync, appendFileSync } from 'node:fs';
+import { readFileSync, existsSync, appendFileSync, realpathSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 
 const DOCS_REPO = process.env.GITHUB_REPOSITORY ?? 'midnightntwrk/midnight-docs';
 const EXAMPLES_REPO = 'midnightntwrk/midnight-examples';
@@ -141,7 +142,11 @@ async function main() {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// Run only when this file is the entry script. import.meta.url is the real,
+// percent-encoded path, so compare it with the entry path resolved the same way.
+// A plain string compare misses paths with a space or a symlink (macOS /tmp).
+const entry = process.argv[1];
+if (entry && import.meta.url === pathToFileURL(realpathSync(entry)).href) {
   main().catch((err) => {
     console.error(err);
     process.exit(1);
