@@ -10,11 +10,7 @@ keywords: [midnight, deploy, providers, midnight-js, maintenance authority, upda
 tags: [midnight, javascript, deployment, smart-contracts, providers]
 ---
 
-import Ledger8Banner from '@site/docs/_partials/_ledger8-banner.mdx';
-
 # Deploying and operating a contract
-
-<Ledger8Banner />
 
 A contract that passes its off-chain tests is ready for a network. Getting it there, and keeping it working afterwards, is one workflow with four parts: wire up the providers that Midnight.js uses to reach the network, deploy the contract and hold onto its address, observe its on-chain state, and operate the maintenance authority that lets you update its circuits later.
 
@@ -24,8 +20,8 @@ This guide walks that workflow in order. The examples deploy the [private-bid co
 
 These apply to every procedure in this guide:
 
-- A fully compiled contract: `compact compile` without skip flags, so the output contains `keys/` and `zkir/` alongside `contract/`. [Using Compact contracts from JavaScript](./compact-javascript-runtime) covers the compile and the generated module. The samples here compile private-bid with Compact toolchain 0.31.1, which pairs with `@midnight-ntwrk/compact-runtime` 0.16.0, and run it with `@midnight-ntwrk/midnight-js-*` 4.1.1 and `@midnight-ntwrk/wallet-sdk` 1.2.0, the versions midnight-examples pins.
-- A running network. The procedures use the local network the private-bid example starts with `yarn env:up`: a node, an indexer, and a proof server in Docker, on the same ports as [Running a local network](./networks-and-environments#running-a-local-network). The example also provides the wallet class the verification tests import.
+- A fully compiled contract: `compact compile` without skip flags, so the output contains `keys/` and `zkir/` alongside `contract/`. [Using Compact contracts from JavaScript](./compact-javascript-runtime) covers the compile and the generated module. The samples here compile private-bid with Compact toolchain 0.36.1, which pairs with `@midnight-ntwrk/compact-runtime` 0.21.0, and run it with `@midnight-ntwrk/midnight-js-*` 5.0.1 and `@midnightntwrk/wallet-sdk` 2.0.1, the versions midnight-examples pins.
+- A running network. The procedures use the local network the private-bid example starts with `npm run env:up`: a node, an indexer, and a proof server in Docker, on the same ports as [Running a local network](./networks-and-environments#running-a-local-network). The example also provides the wallet class the verification tests import.
 - A wallet holding NIGHT and registered for DUST generation, since every transaction costs DUST. On the local network the genesis wallet is pre-funded and holds spendable DUST within seconds of the first block; on Preprod, follow [Funding a wallet](./acquire-tokens).
 - Node.js 22 or later, with the `@midnight-ntwrk/midnight-js-*` packages at the version the [support matrix](../relnotes/support-matrix) pairs with your compiler.
 
@@ -43,7 +39,7 @@ The `MidnightProviders` object names one provider per capability, and every depl
 - `walletProvider` exposes the wallet's receiving keys and balances transactions.
 - `midnightProvider` submits the finalized transaction.
 
-An optional seventh slot, `loggerProvider`, accepts a logger; the six above are required.
+The object also needs a `config` entry, which holds the network ID and how long each transaction stays valid. An optional slot, `loggerProvider`, accepts a logger; the six providers above are required.
 
 The type is generic over your contract, so the compiler catches a circuit name or private state shape that does not match:
 
@@ -69,18 +65,19 @@ Construct the six providers and assemble them into the object every deploy and c
 
    ```bash
    npm install @midnight-ntwrk/midnight-js-types @midnight-ntwrk/midnight-js-contracts \
-     @midnight-ntwrk/midnight-js-network-id @midnight-ntwrk/midnight-js-level-private-state-provider \
+     @midnight-ntwrk/midnight-js-protocol @midnight-ntwrk/midnight-js-level-private-state-provider \
      @midnight-ntwrk/midnight-js-indexer-public-data-provider @midnight-ntwrk/midnight-js-node-zk-config-provider \
      @midnight-ntwrk/midnight-js-http-client-proof-provider @midnight-ntwrk/midnight-js-utils
    ```
 
-2. Set the network ID before touching any provider. Node.js 22 ships a global `WebSocket`, which the wallet SDK's indexer client uses; on older Node.js versions assign one from `ws` first. The public data provider ships its own implementation either way. Midnight.js reads the network ID when it normalizes addresses and builds transactions:
+2. Put the network ID in the provider configuration before touching any provider. It travels with the provider set as `config: { networkId, ttlSeconds }`: Midnight.js reads the network ID when it normalizes addresses and builds transactions, and `ttlSeconds` sets how long each transaction it builds stays valid. Node.js 22 ships a global `WebSocket`, which the wallet SDK's indexer client uses; on older Node.js versions assign one from `ws` first. The public data provider ships its own implementation either way:
 
    ```typescript
-   import { setNetworkId } from '@midnight-ntwrk/midnight-js-network-id';
+   import { type MidnightConfig } from '@midnight-ntwrk/midnight-js-types';
    import { WebSocket } from 'ws';
 
-   setNetworkId('undeployed'); // local network; 'preprod', 'preview', or 'mainnet' for public networks
+   // 'undeployed' is the local network; use 'preprod', 'preview', or 'mainnet' for public networks
+   const config: MidnightConfig = { networkId: 'undeployed', ttlSeconds: 3600 };
    globalThis.WebSocket = WebSocket as unknown as typeof globalThis.WebSocket; // only needed before Node.js 22
    ```
 
@@ -147,29 +144,26 @@ Construct the six providers and assemble them into the object every deploy and c
    const proofProvider = httpClientProofProvider('http://127.0.0.1:6300', zkConfigProvider);
    ```
 
-7. Implement the wallet and submission providers. One class can serve both slots, backed by a synced `WalletFacade`. Import the ledger types from `@midnight-ntwrk/midnight-js-protocol/ledger`, not from the ledger package directly; the protocol package re-exports the exact copies Midnight.js compiles against, and pulling in a second copy of the ledger package fails to type-check:
+7. Implement the wallet and submission providers. One class can serve both slots, backed by a synced `WalletFacade`. Midnight.js passes `balanceTx` and `submitTx` a transaction handle, which holds the serialized transaction and its ledger era, and the wallet adopts those bytes before it balances or submits them. Import the ledger types from `@midnight-ntwrk/midnight-js-protocol/v9`, not from the ledger package directly; the protocol package re-exports the exact copies Midnight.js compiles against, and pulling in a second copy of the ledger package fails to type-check:
 
    ```typescript
    import {
      type CoinPublicKey,
      type EncPublicKey,
-     type FinalizedTransaction,
-     ZswapSecretKeys,
-     DustSecretKey,
-   } from '@midnight-ntwrk/midnight-js-protocol/ledger';
+     type ZswapSecretKeys,
+   } from '@midnight-ntwrk/midnight-js-protocol/v9';
    import {
-     type WalletProvider,
-     type MidnightProvider,
-     type UnboundTransaction,
+     type LedgerTransaction,
+     type Ledger9WalletProvider,
+     type TransactionAnswer,
    } from '@midnight-ntwrk/midnight-js-types';
    import { ttlOneHour } from '@midnight-ntwrk/midnight-js-utils';
-   import { type WalletFacade, type UnshieldedKeystore } from '@midnight-ntwrk/wallet-sdk';
+   import { type WalletFacade, type UnshieldedKeystore } from '@midnightntwrk/wallet-sdk';
 
-   class MidnightWalletProvider implements WalletProvider, MidnightProvider {
+   class MidnightWalletProvider implements Ledger9WalletProvider {
      constructor(
        private readonly wallet: WalletFacade,
        private readonly zswapSecretKeys: ZswapSecretKeys,
-       private readonly dustSecretKey: DustSecretKey,
        readonly unshieldedKeystore: UnshieldedKeystore,
      ) {}
 
@@ -181,56 +175,58 @@ Construct the six providers and assemble them into the object every deploy and c
        return this.zswapSecretKeys.encryptionPublicKey;
      }
 
-     async balanceTx(tx: UnboundTransaction, ttl: Date = ttlOneHour()): Promise<FinalizedTransaction> {
+     async balanceTx(tx: LedgerTransaction<'Unbound', 'v9'>, ttl: Date = ttlOneHour()): Promise<TransactionAnswer> {
        const recipe = await this.wallet.balanceUnboundTransaction(
-         tx,
-         { shieldedSecretKeys: this.zswapSecretKeys, dustSecretKey: this.dustSecretKey },
+         this.wallet.adoptTransaction(tx.serialize(), 'Unbound'),
          { ttl },
        );
-       const signed = await this.wallet.signRecipe(recipe, (payload) => this.unshieldedKeystore.signData(payload));
+       const signed = await this.wallet.signRecipe(recipe, (payload) => this.unshieldedKeystore.signDataAsync(payload));
        return await this.wallet.finalizeRecipe(signed);
      }
 
-     submitTx(tx: FinalizedTransaction): Promise<string> {
-       return this.wallet.submitTransaction(tx);
+     submitTx(tx: LedgerTransaction<'Finalized', 'v9'>): Promise<string> {
+       return this.wallet.submitTransaction(this.wallet.adoptTransaction(tx.serialize(), 'Finalized'));
      }
    }
    ```
 
-   `getCoinPublicKey` and `getEncryptionPublicKey` expose the keys that receive and decrypt shielded outputs; `balanceTx` selects DUST to cover the fee, signs any unshielded inputs that balancing added with the unshielded keystore, and finalizes the transaction; `submitTx` sends it to the network. The private-bid circuits spend nothing but DUST, so `signRecipe` has nothing to sign here. The node rejects a transaction that moves NIGHT, for example into a contract, when those signatures are missing, which is why the example's wallet provider always includes the step. [Funding a wallet](./acquire-tokens) covers building and syncing the `WalletFacade` and deriving the secret keys. The wallet SDK ships under two names, `@midnightntwrk/wallet-sdk` and `@midnight-ntwrk/wallet-sdk`, and both have a 1.2.0 release. The hyphenated name's `latest` tag still points at 1.1.0, so pin 1.2.0 explicitly. The example pins the hyphenated one at 1.2.0 in its `package.json` and in the repository's root `resolutions`. Its `src/wallet.ts` builds this class from a hex seed through the `FluentWalletBuilder` in `@midnight-ntwrk/testkit-js`, which also hands back the keystore and both secret keys.
+   `getCoinPublicKey` and `getEncryptionPublicKey` expose the keys that receive and decrypt shielded outputs; `balanceTx` selects DUST to cover the fee, signs any unshielded inputs that balancing added with the unshielded keystore, and finalizes the transaction; `submitTx` sends it to the network. The facade balances with the keys from the seeds you started it with, so `balanceTx` passes none. The private-bid circuits spend nothing but DUST, so `signRecipe` has nothing to sign here. The node rejects a transaction that moves NIGHT, for example into a contract, when those signatures are missing, which is why the example's wallet provider always includes the step. [Funding a wallet](./acquire-tokens) covers building and syncing the `WalletFacade` and deriving the secret keys. The wallet SDK ships under two names, `@midnightntwrk/wallet-sdk` and `@midnight-ntwrk/wallet-sdk`, and both have a 2.0.1 release. The example pins `@midnightntwrk/wallet-sdk` at 2.0.1 in its `package.json` and in the repository's root `overrides`. Its `src/wallet.ts` builds this class from a hex seed through the `FluentWalletBuilder` in `@midnight-ntwrk/testkit-js`, which also hands back the keystore and the seeds the secret keys derive from.
 
-8. Assemble the object, passing the same instance as both `walletProvider` and `midnightProvider`:
+8. Assemble the object. The same instance backs both `walletProvider` and `midnightProvider`: `createLedger9WalletProvider` and `createLedger9MidnightProvider` wrap it as ledger 9 providers, and `config` is the object from step 2:
 
    ```typescript
-   const walletProvider = new MidnightWalletProvider(wallet, zswapSecretKeys, dustSecretKey, unshieldedKeystore);
+   import { createLedger9MidnightProvider, createLedger9WalletProvider } from '@midnight-ntwrk/midnight-js-types';
+
+   const walletProvider = new MidnightWalletProvider(wallet, zswapSecretKeys, unshieldedKeystore);
 
    const providers: PrivateBidProviders = {
      privateStateProvider,
      publicDataProvider,
      zkConfigProvider,
      proofProvider,
-     walletProvider,
-     midnightProvider: walletProvider,
+     walletProvider: createLedger9WalletProvider(walletProvider),
+     midnightProvider: createLedger9MidnightProvider((tx) => walletProvider.submitTx(tx)),
+     config,
    };
    ```
 
 ### Verification
 
-The providers assemble against real compile artifacts and endpoints, and the private state provider enforces its `accountId` requirement. This file, like every test in this guide, runs inside the private-bid example in a clone of [midnight-examples](https://github.com/midnightntwrk/midnight-examples), which supplies the compiled contract, a fuller version of the wallet class from step 7 as `src/wallet.ts`, the endpoints as `src/config.ts`, and the local network. Set that up once, with Node.js 22 and Corepack enabled as the repository's README asks:
+The providers assemble against real compile artifacts and endpoints, and the private state provider enforces its `accountId` requirement. This file, like every test in this guide, runs inside the private-bid example in a clone of [midnight-examples](https://github.com/midnightntwrk/midnight-examples), which supplies the compiled contract, a fuller version of the wallet class from step 7 as `src/wallet.ts`, the endpoints as `src/config.ts`, and the local network. Set that up once, with Node.js 22 and npm 11.10 or newer, as the repository's README asks:
 
 ```bash
 git clone https://github.com/midnightntwrk/midnight-examples.git
 cd midnight-examples
-yarn install
+npm ci
 cd examples/private-bid
-compact compile +0.31.1 contract/private-bid.compact contract/managed/private-bid
-yarn env:up    # node, indexer, and proof server in Docker; yarn env:down stops them
+compact compile +0.36.1 contract/private-bid.compact contract/managed/private-bid
+npm run env:up    # node, indexer, and proof server in Docker; npm run env:down stops them
 ```
 
 Save the shared setup and each test file under `src/docs-tests/`, then run the files one at a time, since they all spend from the same wallet:
 
 ```bash
-yarn vitest run src/docs-tests --no-file-parallelism --reporter=verbose
+npx vitest run src/docs-tests --no-file-parallelism --reporter=verbose
 ```
 
 The setup builds the wallet from the genesis seed, syncs it, waits until it holds spendable DUST, and assembles the providers exactly as the procedure does:
@@ -240,16 +236,18 @@ The setup builds the wallet from the genesis seed, syncs it, waits until it hold
 // genesis seed, and the six providers assembled for the private-bid contract.
 import { WebSocket } from 'ws';
 import pino from 'pino';
-import { setNetworkId } from '@midnight-ntwrk/midnight-js-network-id';
 import { levelPrivateStateProvider } from '@midnight-ntwrk/midnight-js-level-private-state-provider';
 import { indexerPublicDataProvider } from '@midnight-ntwrk/midnight-js-indexer-public-data-provider';
 import { httpClientProofProvider } from '@midnight-ntwrk/midnight-js-http-client-proof-provider';
 import { NodeZkConfigProvider } from '@midnight-ntwrk/midnight-js-node-zk-config-provider';
-import { type MidnightProviders } from '@midnight-ntwrk/midnight-js-types';
+import {
+  createLedger9MidnightProvider,
+  createLedger9WalletProvider,
+  type MidnightProviders,
+} from '@midnight-ntwrk/midnight-js-types';
 import { type EnvironmentConfiguration } from '@midnight-ntwrk/testkit-js';
-import { waitForDust } from '@midnight-ntwrk/example-fast-sync';
 import { LOCAL_CONFIG } from '../config.js';
-import { MidnightWalletProvider, syncWallet } from '../wallet.js';
+import { MidnightWalletProvider, syncWallet, waitForDust } from '../wallet.js';
 import { zkConfigPath } from '../../contract/index.js';
 import { type PrivateBidPrivateState } from '../../contract/witnesses.js';
 
@@ -265,7 +263,6 @@ export const logger = pino({ level: 'info', transport: { target: 'pino-pretty' }
 const ALICE_SEED = '0'.repeat(63) + '1';
 
 export async function buildWallet(): Promise<MidnightWalletProvider> {
-  setNetworkId(LOCAL_CONFIG.networkId);
   const env: EnvironmentConfiguration = { walletNetworkId: LOCAL_CONFIG.networkId, ...LOCAL_CONFIG };
   const wallet = await MidnightWalletProvider.build(logger, env, { kind: 'seed', value: ALICE_SEED });
   await wallet.start();
@@ -286,8 +283,9 @@ export function buildProviders(wallet: MidnightWalletProvider): PrivateBidProvid
     publicDataProvider: indexerPublicDataProvider(LOCAL_CONFIG.indexer, LOCAL_CONFIG.indexerWS),
     zkConfigProvider,
     proofProvider: httpClientProofProvider(LOCAL_CONFIG.proofServer, zkConfigProvider),
-    walletProvider: wallet,
-    midnightProvider: wallet,
+    walletProvider: createLedger9WalletProvider(wallet),
+    midnightProvider: createLedger9MidnightProvider((tx) => wallet.submitTx(tx)),
+    config: { networkId: LOCAL_CONFIG.networkId, ttlSeconds: 3600 },
   };
 }
 ```
@@ -323,6 +321,7 @@ describe('configuring providers', () => {
   it('assembles all six providers against real artifacts and endpoints', async () => {
     const providers = buildProviders(wallet);
     expect(Object.keys(providers).sort()).toEqual([
+      'config',
       'midnightProvider',
       'privateStateProvider',
       'proofProvider',
@@ -354,10 +353,10 @@ Deploy by pairing the generated contract module with its compile artifacts, then
 
 ### Procedure
 
-1. Build a `CompiledContract` from the generated module. `make` names the contract and takes the generated `Contract` class, `withWitnesses` attaches your witness implementations (for private-bid, the one `localSecretKey` function from `witnesses.ts`), and `withCompiledFileAssets` points at the compile output directory. Chain them with `pipe`: the combinators also accept the compiled contract as a first argument, but that nested form fails to type-check against the generated witness type with Midnight.js 4.1.1, even though it still runs:
+1. Build a `CompiledContract` from the generated module. `make` names the contract and takes the generated `Contract` class, `withWitnesses` attaches your witness implementations (for private-bid, the one `localSecretKey` function from `witnesses.ts`), and `withCompiledFileAssets` points at the compile output directory. Chain them with `pipe`: the combinators also accept the compiled contract as a first argument, but that nested form fails to type-check against the generated witness type with Midnight.js 5.0.1, even though it still runs:
 
    ```typescript
-   import { CompiledContract } from '@midnight-ntwrk/midnight-js-protocol/compact-js';
+   import { CompiledContract } from '@midnight-ntwrk/midnight-js-protocol/v9/compact-js';
    import { Contract } from './managed/private-bid/contract/index.js';
    import { witnesses } from './witnesses.js';
 
@@ -414,7 +413,8 @@ A real deploy to the local network returns an address, the reconnected contract 
 ```typescript title="src/docs-tests/deploy.test.ts"
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { deployContract, findDeployedContract } from '@midnight-ntwrk/midnight-js-contracts';
-import { CompiledContract } from '@midnight-ntwrk/midnight-js-protocol/compact-js';
+import { CompiledContract } from '@midnight-ntwrk/midnight-js-protocol/v9/compact-js';
+import { ContractState } from '@midnight-ntwrk/midnight-js-protocol/v9/compact-runtime';
 import { Contract, ledger, zkConfigPath } from '../../contract/index.js';
 import { witnesses, createPrivateBidPrivateState } from '../../contract/witnesses.js';
 import { type MidnightWalletProvider } from '../wallet.js';
@@ -468,8 +468,8 @@ describe('deploying a contract', () => {
   });
 
   it('reads the deployed state through the indexer', async () => {
-    const state = await providers.publicDataProvider.queryContractState(contractAddress);
-    const bids = ledger(state!.data);
+    const read = await providers.publicDataProvider.queryContractState(contractAddress);
+    const bids = ledger(read!.contractState.deserialize({ v9: ContractState }).data);
     expect(bids.minimumBid).toBe(MINIMUM_BID);
     expect(bids.bidCommitments.size()).toBe(1n);
     expect(bids.revealedBids.isEmpty()).toBe(true);
@@ -486,7 +486,7 @@ describe('deploying a contract', () => {
 {/* _mod-docs-content-type: PROCEDURE */}
 ## Promoting a deployment to Preprod
 
-Promote the deploy you ran in [Deploying a contract](#deploying-a-contract) to Preprod, the public testnet where your contract is visible to other developers and explorers. The code does not change; only the configuration does. The private-bid example packages this flow as `yarn test:preprod`, with the shared wallet harness its repository describes in `FAST-SYNC.md`; the steps behind the script are the ones below.
+Promote the deploy you ran in [Deploying a contract](#deploying-a-contract) to Preprod, the public testnet where your contract is visible to other developers and explorers. The code does not change; only the configuration does. The private-bid example packages this flow as `npm run test:preprod`, with the shared wallet setup its repository's README describes; the steps behind the script are the ones below.
 
 ### Prerequisites
 
@@ -496,7 +496,7 @@ Promote the deploy you ran in [Deploying a contract](#deploying-a-contract) to P
 
 1. Fund a Preprod wallet: request tNIGHT from the faucet, then register it for DUST generation, following [Funding a wallet](./acquire-tokens). Without DUST, balancing fails with `Wallet.InsufficientFunds`.
 
-2. Keep the wallet secret out of your source. Load the seed or mnemonic from an environment file that your version control ignores. The example reads its Alice wallet from `MIDNIGHT_PREPROD_ALICE_SEED` or `MIDNIGHT_PREPROD_ALICE_MNEMONIC` in a `.env.preprod` at the repository root. `yarn wallets:new` mints four wallets and writes their `_SEED` and `_BIRTHDAY` lines there. Preprod traffic goes through Blockfrost, so the same file needs your `BLOCKFROST_PROJECT_ID`; [Getting a Blockfrost project token](./networks-and-environments#getting-a-blockfrost-project-token) shows where to get one. Without it the example stops with `BLOCKFROST_PROJECT_ID is not set`:
+2. Keep the wallet secret out of your source. Load the seed or mnemonic from an environment file that your version control ignores. The example reads its Alice wallet from `MIDNIGHT_PREPROD_ALICE_SEED` or `MIDNIGHT_PREPROD_ALICE_MNEMONIC` in a `.env.preprod` at the repository root. `npm run wallets:new`, run from the repository root, mints four wallets and writes their `_SEED` lines there. Preprod traffic goes through Blockfrost, so the same file needs your `BLOCKFROST_PROJECT_ID`; [Getting a Blockfrost project token](./networks-and-environments#getting-a-blockfrost-project-token) shows where to get one. Without it the example stops with `BLOCKFROST_PROJECT_ID is not set`:
 
    ```bash
    # .env.preprod  (listed in .gitignore; never commit or share it)
@@ -504,7 +504,7 @@ Promote the deploy you ran in [Deploying a contract](#deploying-a-contract) to P
    BLOCKFROST_PROJECT_ID=...         # from your Blockfrost dashboard
    ```
 
-3. Point the configuration at Preprod: `setNetworkId('preprod')`, the Preprod indexer and node endpoints from the [environment reference](./networks-and-environments#environment-reference), and a proof server you run yourself, following [Connecting a DApp to a local proof server](./local-proving#connecting-a-dapp-to-a-local-proof-server). The proof server sees witness data in the clear, so it stays local even when the network is public.
+3. Point the configuration at Preprod: `networkId: 'preprod'` in the provider set's `config`, the Preprod indexer and node endpoints from the [environment reference](./networks-and-environments#environment-reference), and a proof server you run yourself, following [Connecting a DApp to a local proof server](./local-proving#connecting-a-dapp-to-a-local-proof-server). The proof server sees witness data in the clear, so it stays local even when the network is public.
 
 4. Run the same deploy code from [Deploying a contract](#deploying-a-contract) against the new configuration. The first sync of a fresh Preprod wallet walks the chain's history and takes substantially longer than the local network's.
 
@@ -519,11 +519,13 @@ Watch what your deployed contract does from the outside: read its public state t
 
 ### Procedure
 
-1. Read contract state through the public data provider and decode it with the generated `ledger()` function. Pass the state's `data` field; the surrounding `ContractState` itself is not accepted. Each `Map` field of the contract becomes a read-only view with `isEmpty()`, `size()`, `member(key)`, `lookup(key)`, and iteration. Everything in it is public: for private-bid, a bidder key and a commitment per bid, and the amount only once the bidder reveals it:
+1. Read contract state through the public data provider and decode it with the generated `ledger()` function. The read holds the state as serialized bytes with the ledger era that wrote them, so deserialize it with the `ContractState` class of your runtime first. Then pass the state's `data` field; the surrounding `ContractState` itself is not accepted. Each `Map` field of the contract becomes a read-only view with `isEmpty()`, `size()`, `member(key)`, `lookup(key)`, and iteration. Everything in it is public: for private-bid, a bidder key and a commitment per bid, and the amount only once the bidder reveals it:
 
    ```typescript
-   const state = await providers.publicDataProvider.queryContractState(contractAddress);
-   const bids = ledger(state.data);
+   import { ContractState } from '@midnight-ntwrk/midnight-js-protocol/v9/compact-runtime';
+
+   const read = await providers.publicDataProvider.queryContractState(contractAddress);
+   const bids = ledger(read!.contractState.deserialize({ v9: ContractState }).data); // read is null when no contract is at the address
    // bids.minimumBid, bids.bidCommitments.size(), bids.revealedBids.lookup(bidderKey): typed getters, no manual decoding
    ```
 
@@ -565,7 +567,7 @@ Watch what your deployed contract does from the outside: read its public state t
 
 ### Verification
 
-A live node delivers block headers to the subscription, and a block gives up its extrinsics and events. The example does not depend on `@polkadot/api`, so add it first with `yarn add @polkadot/api@17.0.2`; the `@polkadot/api-augment` import gives `events()` its typed shape under the example's strict `tsc` settings:
+A live node delivers block headers to the subscription, and a block gives up its extrinsics and events. The example does not depend on `@polkadot/api`, so add it first with `npm install @polkadot/api@17.0.2`; the `@polkadot/api-augment` import gives `events()` its typed shape under the example's strict `tsc` settings:
 
 ```typescript title="src/docs-tests/observe-chain.test.ts"
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -644,7 +646,7 @@ Exercise the three maintenance operations against a deployed contract: disable a
 1. To control the authority explicitly, generate a signing key and pass it at deploy time. Reusing one key across deployments gives several contracts the same authority:
 
    ```typescript
-   import { sampleSigningKey } from '@midnight-ntwrk/midnight-js-protocol/compact-runtime';
+   import { sampleSigningKey } from '@midnight-ntwrk/midnight-js-protocol/v9/compact-runtime';
 
    const signingKey = sampleSigningKey();
    const deployed = await deployContract(providers, {
@@ -682,8 +684,8 @@ Removing the verifier key makes the network reject the circuit, inserting it res
 ```typescript title="src/docs-tests/maintenance.test.ts"
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { deployContract, type DeployedContract } from '@midnight-ntwrk/midnight-js-contracts';
-import { CompiledContract } from '@midnight-ntwrk/midnight-js-protocol/compact-js';
-import { sampleSigningKey } from '@midnight-ntwrk/midnight-js-protocol/compact-runtime';
+import { CompiledContract } from '@midnight-ntwrk/midnight-js-protocol/v9/compact-js';
+import { sampleSigningKey } from '@midnight-ntwrk/midnight-js-protocol/v9/compact-runtime';
 import { NodeZkConfigProvider } from '@midnight-ntwrk/midnight-js-node-zk-config-provider';
 import { Contract, zkConfigPath } from '../../contract/index.js';
 import { witnesses, createPrivateBidPrivateState } from '../../contract/witnesses.js';
@@ -721,7 +723,7 @@ describe('operating a maintenance authority', () => {
   it('removing a verifier key disables the circuit on-chain', async () => {
     await deployed.circuitMaintenanceTx.revealBid.removeVerifierKey();
     await expect(deployed.callTx.revealBid(BID)).rejects.toThrow(
-      "Operation 'revealBid' is undefined for contract state",
+      "Operation 'revealBid' is undefined for contract",
     );
   });
 
@@ -754,7 +756,7 @@ describe('operating a maintenance authority', () => {
 {/* _mod-docs-content-type: REFERENCE */}
 ## Provider implementations
 
-Which implementation fills each provider slot, by environment. The Midnight.js packages live under the `@midnight-ntwrk/` scope. The wallet SDK ships as both `@midnightntwrk/wallet-sdk` and `@midnight-ntwrk/wallet-sdk`. The private-bid example uses the second, pinned to 1.2.0 because that name's `latest` tag still resolves to 1.1.0. Take the versions from the [support matrix](../relnotes/support-matrix).
+Which implementation fills each provider slot, by environment. The Midnight.js packages live under the `@midnight-ntwrk/` scope. The wallet SDK ships as both `@midnightntwrk/wallet-sdk` and `@midnight-ntwrk/wallet-sdk`. The private-bid example uses the first, pinned to 2.0.1. Take the versions from the [support matrix](../relnotes/support-matrix).
 
 | Slot | Implementation | Package | Notes |
 |---|---|---|---|
@@ -763,7 +765,7 @@ Which implementation fills each provider slot, by environment. The Midnight.js p
 | `zkConfigProvider` | `NodeZkConfigProvider` | `midnight-js-node-zk-config-provider` | Reads `keys/` and `zkir/` from the local filesystem |
 | `zkConfigProvider` | `FetchZkConfigProvider` | `midnight-js-fetch-zk-config-provider` | Fetches the same artifacts over HTTP, for browsers and hosted setups |
 | `proofProvider` | `httpClientProofProvider` | `midnight-js-http-client-proof-provider` | Takes the proof server URL and the `zkConfigProvider` |
-| `walletProvider`, `midnightProvider` | your class over `WalletFacade` | `wallet-sdk` | One instance can fill both slots, as in [Configuring providers for a contract](#configuring-providers-for-a-contract) |
+| `walletProvider`, `midnightProvider` | your class over `WalletFacade` | `wallet-sdk` | One instance can back both slots through `createLedger9WalletProvider` and `createLedger9MidnightProvider`, as in [Configuring providers for a contract](#configuring-providers-for-a-contract) |
 
 ### Verifying passwords early with a canary value
 
@@ -822,7 +824,7 @@ Failures you are likely to hit on this guide's path, and their fixes. Every quot
 | `Password is shorter than 16 characters` | The private-state encryption password fails the length rule | Use 16 characters or more |
 | `Wallet.InsufficientFunds` | Balancing found no spendable DUST to pay the fee, even though the wallet holds NIGHT | Register NIGHT for DUST generation and wait for a spendable coin; see [Funding a wallet](./acquire-tokens) |
 | `failed assert: Bid is below the minimum` (or another `failed assert:` message) | An `assert` in the circuit failed while Midnight.js executed it locally, before proving, so nothing reached the network | Call with inputs the contract accepts; the message is the assert's own text |
-| tsc: a ledger type is not assignable across two copies of `@midnight-ntwrk/ledger-v8`, for example `Types have separate declarations of a private property 'type_'` or `The types of 'encryptionSecretKey.test' are incompatible` | Ledger types imported from the ledger package directly, so a second copy sits beside the one Midnight.js compiles against | Import `ZswapSecretKeys`, `DustSecretKey`, and transaction types from `@midnight-ntwrk/midnight-js-protocol/ledger` |
+| tsc: a ledger type is not assignable across two copies of `@midnightntwrk/ledger-v9`, for example `Types have separate declarations of a private property 'type_'` or `The types of 'encryptionSecretKey.test' are incompatible` | Ledger types imported from the ledger package directly, so a second copy sits beside the one Midnight.js compiles against | Import `ZswapSecretKeys`, `DustSecretKey`, and transaction types from `@midnight-ntwrk/midnight-js-protocol/v9` |
 | tsc: `Argument of type 'Witnesses<PrivateBidPrivateState>' is not assignable to parameter of type 'never'` | `CompiledContract.withWitnesses` called in the nested form, with the compiled contract as its first argument | Chain the combinators with `pipe`, as in [Deploying a contract](#deploying-a-contract) |
 | `expected instance of ContractMaintenanceAuthority` (or another `expected instance of` error at deploy) | The generated contract module and Midnight.js resolve different copies of the runtime, so class checks fail across the trees | Keep the contract's `managed` output and Midnight.js in the same package tree with one `node_modules` |
 | `Operation 'revealBid' is undefined for contract state ...` | The circuit's verifier key was removed, or none exists at the current proof system version; the message ends with a dump of the contract state | Insert a verifier key for the circuit; see [Operating a maintenance authority](#operating-a-maintenance-authority) |
