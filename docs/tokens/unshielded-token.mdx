@@ -560,9 +560,9 @@ export async function syncWallet(
           logger.info(`Still syncing: shielded=${shielded}, unshielded=${unshielded}, dust=${dust}`);
         }
       }),
-      // Wait for the shielded and unshielded channels to catch up. We do not gate
-      // on the dust channel here: on the public networks it may never report
-      // "strictly complete", which would hang this wait forever.
+      // Wait for the shielded and unshielded wallets to catch up. The token
+      // balances read after this call do not depend on the DUST wallet, so it
+      // is not part of the gate.
       Rx.filter(
         (state: FacadeState) =>
           isProgressStrictlyComplete(state.shielded.progress) &&
@@ -742,7 +742,7 @@ logger.info(`Fund this address with tNIGHT, then this continues: ${address}`);
 
 You pass your wallet seed in `MIDNIGHT_SEED`. The script builds the wallet, prints its unshielded address, and then waits for that address to hold NIGHT. On local, the genesis wallet is already funded, so the wait returns immediately. On Preprod, you fund the printed address at the faucet while the script waits.
 
-Wait for the NIGHT to arrive, sync the unshielded channel, then register that NIGHT to generate the tDUST that pays fees:
+Wait for the NIGHT to arrive, wait for the unshielded and DUST wallets to sync, then register that NIGHT to generate the tDUST that pays fees:
 
 ```typescript
 const nightRaw = unshieldedToken().raw;
@@ -757,16 +757,30 @@ await firstValueFrom(
 );
 logger.info('NIGHT received.');
 
-// 2) Wait for the unshielded channel to finish syncing before registering, so
-//    the wallet has an accurate view of its NIGHT UTXOs.
-logger.info('Waiting for the unshielded channel to sync...');
-const syncedState = await firstValueFrom(
-  wallet.wallet.state().pipe(
-    filter((s: any) => s.unshielded.progress?.isStrictlyComplete() === true),
-    rxTimeout({ each: 30 * 60_000 }),
-  ),
-);
-logger.info('Unshielded channel synced.');
+// 2) Wait for the unshielded and DUST wallets to finish syncing before
+//    registering. The unshielded wallet needs an accurate view of its NIGHT
+//    UTXOs, and the DUST wallet cannot build the registration until it has
+//    replayed the network's DUST history. Poll rather than hold a subscription
+//    open, because on Preprod a new wallet's first DUST sync takes hours.
+logger.info('Waiting for the unshielded and DUST wallets to sync...');
+const syncDeadline = Date.now() + 6 * 60 * 60_000; // up to six hours: a first sync on Preprod is slow
+let syncedState = await firstValueFrom(wallet.wallet.state());
+let syncPolls = 0;
+while (
+  !syncedState.unshielded.progress.isStrictlyComplete() ||
+  !syncedState.dust.progress.isStrictlyComplete()
+) {
+  if (Date.now() > syncDeadline) {
+    throw new Error('Timed out waiting for the wallet to sync.');
+  }
+  if (syncPolls++ % 30 === 0) {
+    const { appliedIndex, highestRelevantWalletIndex } = syncedState.dust.progress;
+    logger.info(`  DUST events synced: ${appliedIndex} of ${highestRelevantWalletIndex}`);
+  }
+  await new Promise((r) => setTimeout(r, 2_000));
+  syncedState = await firstValueFrom(wallet.wallet.state());
+}
+logger.info('Unshielded and DUST wallets synced.');
 
 // 3) Register NIGHT UTXOs for DUST generation. Fresh NIGHT is not registered
 //    automatically, and without DUST the wallet cannot pay any transaction fee.
@@ -791,7 +805,7 @@ if (unregistered.length > 0) {
 }
 ```
 
-Fees on Midnight are paid in DUST, and registering NIGHT generates DUST. Freshly funded NIGHT is not registered, so the script registers it after the unshielded channel has synced. On local, the genesis wallet is already registered, so this step reports that and skips.
+Fees on Midnight are paid in DUST, and registering NIGHT generates DUST. Freshly funded NIGHT is not registered, so the script registers it once the unshielded and DUST wallets have synced. The DUST wallet has to finish syncing too. On a network that moved to ledger 9 in place, such as Preprod, a new wallet first replays the DUST events from before the upgrade. While it does, the registration call fails with a `ProtocolVersionMismatchError`. On local, the wallet syncs in seconds and the genesis wallet is already registered, so this step reports that and skips.
 
 The filter checks the token type as well as the registration flag. You can register only NIGHT for DUST generation, and the wallet SDK rejects the whole call if any other token type slips in. The type check matters on a re-run: once your wallet holds the token you mint below, those UTXOs also report `registeredForDustGeneration === false`, and without the `nightRaw` check the script would pass them to the registration call and crash it.
 
@@ -803,7 +817,7 @@ Poll until the wallet holds enough DUST to pay for the transactions that follow:
 //    keeps memory flat on a long wait.
 logger.info('Waiting for DUST to be generated from your NIGHT...');
 const dustNeeded = 5n * 10n ** 15n; // 5 DUST, in SPECK
-const dustDeadline = Date.now() + 6 * 60 * 60_000; // up to six hours: a first sync on Preprod is slow
+const dustDeadline = Date.now() + 30 * 60_000;
 let dustBalance = 0n;
 while (Date.now() < dustDeadline) {
   const s = await firstValueFrom(wallet.wallet.state());
@@ -822,7 +836,7 @@ if (dustBalance < dustNeeded) {
 logger.info(`DUST available: ${dustBalance}`);
 ```
 
-DUST generates from registered NIGHT over a short period, so the balance starts at 0 and climbs. The script polls every 15 seconds until the wallet holds 5 DUST. A balance that has only just turned positive is not enough, because the deployment below costs a few DUST on ledger 9. On local the genesis wallet already holds far more than that, so the first poll passes. On a newly funded wallet, DUST accrues every second once the registration transaction is on-chain. With the 5,000 tNIGHT from one faucet request, that accrual is roughly 2.5 tDUST per minute, so 5 tDUST accrues in about two minutes, and the balance caps at 5 tDUST per tNIGHT after about a week. The wallet reports that DUST only after it has synced the network's DUST events, which on Preprod takes far longer than the accrual. See [Run against Preprod instead](#run-against-preprod-instead).
+DUST generates from registered NIGHT over a short period, so the balance starts at 0 and climbs. The script polls every 15 seconds until the wallet holds 5 DUST. A balance that has only just turned positive is not enough, because the deployment below costs a few DUST on ledger 9. On local the genesis wallet already holds far more than that, so the first poll passes. On a newly funded wallet, DUST accrues every second once the registration transaction is on-chain. With the 5,000 tNIGHT from one faucet request, that accrual is roughly 2.5 tDUST per minute, so 5 tDUST accrues in about two minutes, and the balance caps at 5 tDUST per tNIGHT after about a week. By this step the wallet has already synced the network's DUST events, so the wait is the accrual itself. The long wait on Preprod is the sync before registration. See [Run against Preprod instead](#run-against-preprod-instead).
 
 Build the providers, deploy the contract, and read its initial state:
 
@@ -942,9 +956,9 @@ MIDNIGHT_SEED=<your-seed-hex> \
 npx tsx src/deploy.ts
 ```
 
-The script prints your wallet's address and waits. Copy that address, open the [Preprod faucet](https://midnight-tmnight-preprod.nethermind.dev/), paste it in, and request tNIGHT. Once the funds land the script registers them for DUST, waits for the DUST to generate, then deploys, mints, and transfers exactly as it does on local.
+The script prints your wallet's address and waits. Copy that address, open the [Preprod faucet](https://midnight-tmnight-preprod.nethermind.dev/), paste it in, and request tNIGHT. Once the funds land, the script waits for the wallet to finish syncing, registers the NIGHT for DUST, waits for the DUST to generate, then deploys, mints, and transfers exactly as it does on local.
 
-Expect the first run to take much longer than the local run. A new wallet reports no DUST until it has synced the network's DUST events, and on Preprod that first sync replays the events from before ledger 9. It can take a few hours ([servicedesk#319](https://github.com/midnightntwrk/servicedesk/issues/319)), so the script waits up to six hours for DUST. Keep it running, because a restart syncs again from the start. [First sync takes hours](../troubleshoot/wallet-sync-stalls#first-sync-takes-hours) explains the cause and how to shorten the sync.
+Expect the first run to take much longer than the local run. A new wallet cannot register NIGHT or report DUST until it has synced the network's DUST events, and on Preprod that first sync replays the events from before ledger 9. It can take several hours ([servicedesk#319](https://github.com/midnightntwrk/servicedesk/issues/319)). The script waits up to six hours for the sync before it registers your NIGHT, and logs its progress every minute. Keep it running, because a restart syncs again from the start. [First sync takes hours](../troubleshoot/wallet-sync-stalls#first-sync-takes-hours) explains the cause and how to shorten the sync.
 
 ## What's next
 
