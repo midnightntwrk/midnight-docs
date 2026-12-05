@@ -22,7 +22,7 @@ const releases = [
     date: '2026-12-03',
     summary: 'Major release that moves ledger 9 contracts to Compact toolchain 0.37.0 and Compact runtime 0.22.0. Recompile your ledger 9 contracts when you upgrade.',
     details: [
-      'Accepts ledger 9 artifacts for Compact runtime 0.22 (toolchain 0.37.0) only; artifacts from toolchain 0.36.x are refused with `EraMismatchError` (breaking)',
+      'Accepts ledger 9 artifacts for Compact runtime 0.22 (toolchain 0.37.0) only; artifacts from toolchain 0.36.x are refused (breaking)',
       'A recompile can change verifier keys; a deployed contract then needs its maintenance authority to replace them',
       'A call given `privateStateId: undefined` throws `InvalidArgumentError` (breaking)',
       '`FetchZkConfigProvider` treats a 401 or 403 from the artifact host as an error, not a missing file (breaking)',
