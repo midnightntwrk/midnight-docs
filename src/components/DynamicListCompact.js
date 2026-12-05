@@ -22,7 +22,7 @@ const releases = [
   version: '0.37.0',
   compactVersion: '0.29.0',
   status: 'LATEST',
-  date: '01 December 2026',
+  date: '1 December 2026',
   summary: 'Language 0.29.0 and Compact runtime 0.22.0: JubjubScalar and Bytes<32> casts, canonicalContractAddress, and breaking checks on constructors, sealed fields, and sha512 inputs',
   details: [],
   artifacts: [
