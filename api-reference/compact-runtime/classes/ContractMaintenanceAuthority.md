@@ -1,4 +1,4 @@
-[**@midnight-ntwrk/compact-runtime v0.21.0**](../README.md)
+[**@midnight-ntwrk/compact-runtime v0.22.0**](../README.md)
 
 ***
 
@@ -21,7 +21,8 @@ impossible for them to sign anything.
 new ContractMaintenanceAuthority(
    committee, 
    threshold, 
-   counter?): ContractMaintenanceAuthority;
+   counter?
+): ContractMaintenanceAuthority;
 ```
 
 Constructs a new authority from its components
