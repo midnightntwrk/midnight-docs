@@ -1,4 +1,4 @@
-[**@midnight-ntwrk/compact-runtime v0.21.0**](../README.md)
+[**@midnight-ntwrk/compact-runtime v0.22.0**](../README.md)
 
 ***
 
@@ -36,7 +36,7 @@ The balances held by the called contract at the time it was called.
 ### caller?
 
 ```ts
-optional caller: PublicAddress;
+caller?: PublicAddress;
 ```
 
 A public address identifying an entity.
