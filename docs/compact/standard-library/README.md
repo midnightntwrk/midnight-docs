@@ -89,7 +89,7 @@ Key parts of the API are:
   - [`secp256k1EcdsaVerify`](exports.md#secp256k1ecdsaverify)
   - [`secp256k1EthereumAddress`](exports.md#secp256k1ethereumaddress)
 - Ledger fields:
-  - [`kernel`](exports.md#kernel) -- see [Ledger data types](../../ledger-adt.mdx)
+  - [`kernel`](exports.md#kernel) -- see [Ledger data types](../reference/ledger-adt.mdx)
     for its operations
 - [Events](exports.md#events) that can be emitted with `emit`:
   - [`ShieldedSpend`](exports.md#shieldedspend),
