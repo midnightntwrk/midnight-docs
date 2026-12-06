@@ -1,4 +1,4 @@
-[**@midnight-ntwrk/compact-runtime v0.21.0**](../README.md)
+[**@midnight-ntwrk/compact-runtime v0.22.0**](../README.md)
 
 ***
 
@@ -41,4 +41,4 @@ The coin's randomness, preventing it from colliding with other coins.
 readonly value: bigint;
 ```
 
-The coin's value, in atomic units dependent on the currency. Bounded to be a non-negative 64-bit integer.
+The coin's value, in atomic units dependent on the currency. Bounded to be a non-negative 128-bit integer.
