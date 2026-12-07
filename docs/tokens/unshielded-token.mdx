@@ -93,7 +93,7 @@ git clone https://github.com/midnightntwrk/midnight-examples.git
 docker compose -f midnight-examples/examples/hello-world/compose.yml up -d --wait
 ```
 
-Docker pulls the images on the first run. The command brings up three containers and returns once they are healthy. The genesis wallet (seed `0x00...001`) starts with NIGHT and registered DUST. Leave the containers running for the rest of the tutorial. To stop them when you finish, run the same command from the folder where you cloned the repository, with `down` in place of `up -d --wait`.
+Docker pulls the images on the first run. The command brings up three containers and returns once they are healthy. The genesis wallet (seed `00...01`) starts with NIGHT and registered DUST. Leave the containers running for the rest of the tutorial. To stop them when you finish, run the same command from the folder where you cloned the repository, with `down` in place of `up -d --wait`.
 
 The network exposes:
 
@@ -111,7 +111,7 @@ You can run the exact same code against the public **Preview** network instead o
 docker run -p 6300:6300 -e MIDNIGHT_PROOF_SERVER_VERBOSE=true midnightntwrk/proof-server:9.0.2
 ```
 
-and fund your own wallet at the Preview faucet (covered in [Run it](#run-it)). The flow is identical, but the first run takes several minutes longer than local, because a new wallet has to sync with Preview first. See [Run against Preview instead](#run-against-preview-instead).
+and fund your own wallet at the Preview faucet (covered in [Run it](#run-it)). The flow is identical, but the first run takes several minutes longer than local, because a new wallet has to sync with Preview first. See [Run against a public network instead](#run-against-a-public-network-instead).
 
 :::
 
@@ -125,7 +125,7 @@ npm init -y
 npm pkg set type=module
 ```
 
-Install the contract runtime, the contract framework, and the providers:
+Install the contract framework and the providers:
 
 ```bash
 npm install --save-exact \
@@ -266,7 +266,7 @@ The compiler generates the contract's TypeScript interface, its prover and verif
 
 Now you run the contract on a live network. You add the wallet packages, create four small support files that connect your code to the network, then write a deploy script that creates the token, reads it back, and transfers it to a wallet.
 
-The steps below use the **local** network by default. To run against **Preview** instead, set `MIDNIGHT_NETWORK=preview` when you run the script. Nothing else changes.
+The steps below use the **local** network by default. To run against **Preview**, use your own funded seed and set `MIDNIGHT_NETWORK=preview`. The code doesn't change.
 
 :::info
 
@@ -498,9 +498,7 @@ export class MidnightWalletProvider implements Ledger9WalletProvider {
 
     const { wallet, seeds, keystore } = await builder.buildWithoutStarting();
 
-    logger.info(
-      `Wallet built from ${secret.kind}; master seed: ${seeds.masterSeed.slice(0, 8)}...`,
-    );
+    logger.info(`Wallet built from ${secret.kind}`);
 
     return new MidnightWalletProvider(logger, wallet, seeds, keystore);
   }
@@ -781,7 +779,7 @@ if (unregistered.length > 0) {
 }
 ```
 
-Fees on Midnight are paid in DUST, and registering NIGHT generates DUST. Freshly funded NIGHT is not registered, so the script registers it once the unshielded and DUST wallets have synced. The DUST wallet has to finish syncing too. On a network that moved to ledger 9 in place, such as Preview, a new wallet first replays the DUST events from before the upgrade. While it does, the registration call fails with a `ProtocolVersionMismatchError`. On local, the wallet syncs in seconds and the genesis wallet is already registered, so this step reports that and skips.
+Fees on Midnight are paid in DUST, and registering NIGHT generates DUST. Freshly funded NIGHT is not registered, so the script registers it once the unshielded and DUST wallets have synced. The DUST wallet has to finish syncing too. On a network that ran ledger 8 before ledger 9, as Preview did after its relaunch, a new wallet first replays the DUST events from before the upgrade. Registering before that replay finishes can fail with a `ProtocolVersionMismatchError`. On local, the wallet syncs in seconds and the genesis wallet is already registered, so this step reports that and skips.
 
 The filter checks the token type as well as the registration flag. You can register only NIGHT for DUST generation, and the wallet SDK rejects the whole call if any other token type slips in. The type check matters on a re-run: once your wallet holds the token you mint below, those UTXOs also report `registeredForDustGeneration === false`, and without the `nightRaw` check the script would pass them to the registration call and crash it.
 
@@ -812,7 +810,7 @@ if (dustBalance < dustNeeded) {
 logger.info(`DUST available: ${dustBalance}`);
 ```
 
-DUST generates from registered NIGHT over a short period, so the balance starts at 0 and climbs. The script polls every 15 seconds until the wallet holds 5 DUST. A balance that has only just turned positive is not enough, because the deployment below costs a few DUST on ledger 9. On local the genesis wallet already holds far more than that, so the first poll passes. On a newly funded wallet, DUST accrues every second once the registration transaction is on-chain. Each 1,000 tNIGHT accrues roughly 0.5 tDUST per minute, so a wallet with 5,000 tNIGHT reaches 5 tDUST in about two minutes, and the balance caps at 5 tDUST per tNIGHT after about a week. By this step the wallet has already synced the network's DUST events, so the wait is the accrual itself. On Preview, the longer wait is the sync before registration. See [Run against Preview instead](#run-against-preview-instead).
+DUST generates from registered NIGHT over a short period, so the balance starts at 0 and climbs. The script polls every 15 seconds until the wallet holds 5 DUST. A balance that has only just turned positive is not enough, because the deployment below costs a few DUST on ledger 9. On local the genesis wallet already holds far more than that, so the first poll passes. On a newly funded wallet, DUST accrues every second once the registration transaction is on-chain. Each 1,000 tNIGHT accrues roughly 0.5 tDUST per minute, so a wallet with 5,000 tNIGHT reaches 5 tDUST in about two minutes, and the balance caps at 5 tDUST per tNIGHT after about a week. By this step the wallet has already synced the network's DUST events, so the wait is the accrual itself. On Preview, the longer wait is the sync before registration. See [Run against a public network instead](#run-against-a-public-network-instead).
 
 Build the providers, deploy the contract, and read its initial state:
 
@@ -912,7 +910,7 @@ npx tsx src/deploy.ts
 
 That seed is the local network's genesis wallet, which starts funded with NIGHT and registered for DUST. The script syncs, sees the funds and the DUST, then deploys, mints, and transfers. You should see the contract address, `initialized` flipping to true after the mint, and a wallet balance of 100 after the transfer. You have now created an unshielded token and moved it, end to end.
 
-#### Run against Preview instead
+#### Run against a public network instead
 
 The same script runs against Preview with two differences: you provide your own funded wallet, and you keep a standalone proof server running (see [Start the local network](#start-the-local-network)).
 
@@ -935,7 +933,7 @@ The script prints your wallet's address and waits. Copy that address, open the [
 
 Expect the first run to take longer than the local run. A new wallet cannot register NIGHT or report DUST until it has synced the network's DUST events. On Preview that first sync took about eight minutes in December 2026, and it gets longer as the network's DUST history grows. The script logs its progress every minute and waits up to two hours. Keep it running, because a restart syncs again from the start.
 
-This tutorial does not cover Preprod. With this wallet setup, a new wallet's first sync there takes hours, because Preprod carries far more DUST history from before ledger 9. [First sync takes hours](../troubleshoot/wallet-sync-stalls#first-sync-takes-hours) explains the cause and how to shorten the sync.
+This tutorial does not cover Preprod. With this wallet setup, a new wallet's first sync there takes hours, because Preprod carries far more DUST history from before ledger 9. [First sync takes hours](/troubleshoot/wallet-sync-stalls#first-sync-takes-hours) explains the cause and how to shorten the sync.
 
 ## What's next
 
