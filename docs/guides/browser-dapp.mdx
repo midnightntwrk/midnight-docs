@@ -14,14 +14,14 @@ tags: [midnight, javascript, dapp, wallet, providers, deployment]
 
 A browser DApp does the same work as a Node.js script that deploys and calls a smart contract, with one difference: it holds no keys. The user's wallet extension owns the keys, pays the fee, and submits the transaction, and the page reaches it through the DApp Connector API. This guide takes a web page through the whole sequence. You connect to the wallet and build the Midnight.js providers from it. Then you deploy a contract, call a circuit, read the private state back, and join the same contract from a second browser.
 
-The examples use Midnight.js 5.0.1 and DApp Connector API 4.1.0 with a small counter contract and a plain TypeScript page built with Vite. Nothing in the Midnight.js code depends on a UI framework. In React or Next.js, run it in client-side code and configure your bundler for the WebAssembly packages the way this guide configures Vite. For the Node.js version of this workflow, see [Deploying and operating a contract](./deploy-and-operate).
+The examples use Midnight.js 6.0.0 and DApp Connector API 4.1.0 with a small counter contract and a plain TypeScript page built with Vite. Nothing in the Midnight.js code depends on a UI framework. In React or Next.js, run it in client-side code and configure your bundler for the WebAssembly packages the way this guide configures Vite. For the Node.js version of this workflow, see [Deploying and operating a contract](./deploy-and-operate).
 
 ## Prerequisites
 
 These apply to every procedure in this guide:
 
 - Node.js 22.12 or later.
-- The Compact toolchain 0.36.1, the version the [support matrix](../relnotes/support-matrix) pairs with Midnight.js 5.0.1. Install it with `compact update 0.36.1 --no-set-default`, which keeps your current default toolchain.
+- The Compact toolchain 0.37.0, the version the [support matrix](../relnotes/support-matrix) pairs with Midnight.js 6.0.0. Install it with `compact update 0.37.0 --no-set-default`, which keeps your current default toolchain.
 - A browser wallet that implements DApp Connector API 4.x, such as [Lace](https://chromewebstore.google.com/detail/lace/gafhhkghbfjjkeiendhlofajokpaflmk), set to the network you target.
 - NIGHT in that wallet, registered for DUST generation, because every deploy and call pays a fee in DUST. [Funding a wallet](./acquire-tokens) covers the faucet and the registration.
 - On Preprod, a Blockfrost project ID for the **Midnight Preprod** network, because the page reads public state from the Blockfrost indexer. See [Getting a Blockfrost project token](./networks-and-environments#getting-a-blockfrost-project-token).
@@ -65,14 +65,14 @@ Create a Vite project, add the Midnight.js packages, compile the contract, and p
    npm install
    ```
 
-2. Install the DApp Connector types and the Midnight.js packages at the versions this guide uses, plus `buffer` and `events`. The DApp Connector package is in the `@midnightntwrk` scope, with no hyphen, unlike the Midnight.js packages next to it:
+2. Install the DApp Connector types and the Midnight.js packages at the versions this guide uses, plus `buffer` and `events`. Midnight.js 6 is published under the `@midnightntwrk` scope only, with no hyphen. This guide takes the DApp Connector types from the same scope, `@midnightntwrk/dapp-connector-api`, the name the [support matrix](../relnotes/support-matrix) lists:
 
    ```bash
-   npm install @midnightntwrk/dapp-connector-api@4.1.0 @midnight-ntwrk/midnight-js-contracts@5.0.1 \
-     @midnight-ntwrk/midnight-js-dapp-connector-proof-provider@5.0.1 @midnight-ntwrk/midnight-js-fetch-zk-config-provider@5.0.1 \
-     @midnight-ntwrk/midnight-js-indexer-public-data-provider@5.0.1 @midnight-ntwrk/midnight-js-level-private-state-provider@5.0.1 \
-     @midnight-ntwrk/midnight-js-protocol@5.0.1 @midnight-ntwrk/midnight-js-types@5.0.1 \
-     @midnight-ntwrk/midnight-js-utils@5.0.1 buffer events
+   npm install @midnightntwrk/dapp-connector-api@4.1.0 @midnightntwrk/midnight-js-contracts@6.0.0 \
+     @midnightntwrk/midnight-js-dapp-connector-proof-provider@6.0.0 @midnightntwrk/midnight-js-fetch-zk-config-provider@6.0.0 \
+     @midnightntwrk/midnight-js-indexer-public-data-provider@6.0.0 @midnightntwrk/midnight-js-level-private-state-provider@6.0.0 \
+     @midnightntwrk/midnight-js-protocol@6.0.0 @midnightntwrk/midnight-js-types@6.0.0 \
+     @midnightntwrk/midnight-js-utils@6.0.0 buffer events
    ```
 
 3. Create `vite.config.ts` in the project root. Without the `exclude` list, the development server fails with `Cannot access '__wbindgen_start' before initialization`:
@@ -95,7 +95,7 @@ Create a Vite project, add the Midnight.js packages, compile the contract, and p
 4. Add the contract. Each call to `increment` raises a public counter, and a witness supplies a number that only this browser knows: how many times this user has called it.
 
    ```compact title="contract/counter.compact"
-   pragma language_version 0.28;
+   pragma language_version 0.29;
 
    import CompactStandardLibrary;
 
@@ -110,10 +110,10 @@ Create a Vite project, add the Midnight.js packages, compile the contract, and p
    }
    ```
 
-5. Compile the contract with toolchain 0.36.1, then copy the ZK files into `public/counter/` so that Vite serves them at `/counter/keys/`, `/counter/zkir/`, and `/counter/compiler/`. Midnight.js checks the keys against the manifest in `compiler/` before it uses them. Repeat the copy whenever you recompile:
+5. Compile the contract with toolchain 0.37.0, then copy the ZK files into `public/counter/` so that Vite serves them at `/counter/keys/`, `/counter/zkir/`, and `/counter/compiler/`. Midnight.js checks the keys against the manifest in `compiler/` before it uses them. Repeat the copy whenever you recompile:
 
    ```bash
-   compact compile +0.36.1 contract/counter.compact contract/managed/counter
+   compact compile +0.37.0 contract/counter.compact contract/managed/counter
    mkdir -p public/counter
    cp -R contract/managed/counter/keys contract/managed/counter/zkir contract/managed/counter/compiler public/counter/
    ```
@@ -262,9 +262,9 @@ Build the six providers that every Midnight.js deploy and call takes. In a brows
 1. Describe the contract to TypeScript in `src/contract.ts`: its private state, its witness, and the compiled contract object that Midnight.js deploys and calls. The witness runs in the page and returns the next private state together with the value the circuit asked for:
 
    ```typescript title="src/contract.ts"
-   import type { FoundContract } from '@midnight-ntwrk/midnight-js-contracts';
-   import { CompiledContract } from '@midnight-ntwrk/midnight-js-protocol/v9/compact-js';
-   import type { MidnightProviders } from '@midnight-ntwrk/midnight-js-types';
+   import type { FoundContract } from '@midnightntwrk/midnight-js-contracts';
+   import { CompiledContract } from '@midnightntwrk/midnight-js-protocol/v9/compact-js';
+   import type { MidnightProviders } from '@midnightntwrk/midnight-js-types';
 
    import * as Counter from '../contract/managed/counter/contract/index.js';
 
@@ -297,18 +297,18 @@ Build the six providers that every Midnight.js deploy and call takes. In a brows
 
    ```typescript title="src/providers.ts"
    import type { ConnectedAPI } from '@midnightntwrk/dapp-connector-api';
-   import { dappConnectorProofProvider } from '@midnight-ntwrk/midnight-js-dapp-connector-proof-provider';
-   import { FetchZkConfigProvider } from '@midnight-ntwrk/midnight-js-fetch-zk-config-provider';
-   import { indexerPublicDataProvider } from '@midnight-ntwrk/midnight-js-indexer-public-data-provider';
-   import { levelPrivateStateProvider } from '@midnight-ntwrk/midnight-js-level-private-state-provider';
-   import { CostModel, Transaction } from '@midnight-ntwrk/midnight-js-protocol/v9';
+   import { dappConnectorProofProvider } from '@midnightntwrk/midnight-js-dapp-connector-proof-provider';
+   import { FetchZkConfigProvider } from '@midnightntwrk/midnight-js-fetch-zk-config-provider';
+   import { indexerPublicDataProvider } from '@midnightntwrk/midnight-js-indexer-public-data-provider';
+   import { levelPrivateStateProvider } from '@midnightntwrk/midnight-js-level-private-state-provider';
+   import { CostModel, Transaction } from '@midnightntwrk/midnight-js-protocol/v9';
    import {
      createLedger9MidnightProvider,
      createLedger9WalletProvider,
      type MidnightProvider,
      type WalletProvider,
-   } from '@midnight-ntwrk/midnight-js-types';
-   import { fromHex, toHex, validatePassword } from '@midnight-ntwrk/midnight-js-utils';
+   } from '@midnightntwrk/midnight-js-types';
+   import { fromHex, toHex, validatePassword } from '@midnightntwrk/midnight-js-utils';
    import { Buffer } from 'buffer';
 
    import type { CounterCircuits, CounterPrivateState, CounterProviders } from './contract';
@@ -452,7 +452,7 @@ The page saves the contract's signing key and initial private state only after t
 1. Create `src/deploy.ts`:
 
    ```typescript title="src/deploy.ts"
-   import { deployContract } from '@midnight-ntwrk/midnight-js-contracts';
+   import { deployContract } from '@midnightntwrk/midnight-js-contracts';
 
    import { compiledCounter, type CounterProviders, PRIVATE_STATE_ID } from './contract';
 
@@ -516,7 +516,7 @@ Call `increment`, then read both halves of the result: the private state the wit
 1. Create `src/call.ts`. Reading public state needs only the indexer: `queryContractState` returns the contract's current state in serialized form, and the generated `ledger` function decodes the `data` field of the deserialized state:
 
    ```typescript title="src/call.ts"
-   import { ContractState } from '@midnight-ntwrk/midnight-js-protocol/v9/compact-runtime';
+   import { ContractState } from '@midnightntwrk/midnight-js-protocol/v9/compact-runtime';
 
    import { type CounterContract, type CounterProviders, ledger } from './contract';
 
@@ -592,7 +592,7 @@ Reconnect to a contract that already exists, after a page reload or from another
 1. Create `src/join.ts`:
 
    ```typescript title="src/join.ts"
-   import { findDeployedContract } from '@midnight-ntwrk/midnight-js-contracts';
+   import { findDeployedContract } from '@midnightntwrk/midnight-js-contracts';
 
    import { compiledCounter, type CounterContract, type CounterProviders, PRIVATE_STATE_ID } from './contract';
 
@@ -650,7 +650,7 @@ round is 2
 {/* _mod-docs-content-type: REFERENCE */}
 ## Browser provider reference
 
-Which implementation fills each Midnight.js provider slot in a browser, and which wallet method it relies on. The Midnight.js packages live under the `@midnight-ntwrk/` scope, and `dapp-connector-api` under `@midnightntwrk/`. For the Node.js implementations, see [Provider implementations](./deploy-and-operate#provider-implementations).
+Which implementation fills each Midnight.js provider slot in a browser, and which wallet method it relies on. This guide installs every package in the table from the `@midnightntwrk/` scope. For the Node.js implementations, see [Provider implementations](./deploy-and-operate#provider-implementations).
 
 | Slot | Browser implementation | Package | Wallet methods used | Notes |
 |---|---|---|---|---|
