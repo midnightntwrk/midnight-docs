@@ -17,7 +17,7 @@ This quick start checks that your environment can compile and test a Compact con
 ## Prerequisites
 
 - The Compact toolchain, version 0.37.0. Follow [Install the toolchain](./installation), then confirm with `compact compile --version`. The [support matrix](../relnotes/support-matrix) lists the versions that each network supports.
-- [Node.js](https://nodejs.org/) 22 or 24. The project's dependencies don't install on Node.js 23.
+- [Node.js](https://nodejs.org/) 22 (22.12 or later) or 24. The project's dependencies don't install on Node.js 23.
 - Yarn. Run `corepack enable` once and the project uses the Yarn version it pins.
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/), or another Docker engine with Compose v2, running.
 - Git.
@@ -33,6 +33,32 @@ yarn install
 ```
 
 Run every later command from the `example-hello-world` directory.
+
+The repository still pins Midnight.js 5.0.0, which can't run a contract compiled with toolchain 0.37.0: the tests stop with `Version mismatch: compiled code expects 0.22.0, runtime is 0.21.0`. Move it to Midnight.js 6.0.0, which lives under the `@midnightntwrk` scope, and point the repository's imports at that scope:
+
+```bash
+yarn remove @midnight-ntwrk/midnight-js-protocol @midnight-ntwrk/midnight-js-contracts \
+  @midnight-ntwrk/midnight-js-http-client-proof-provider @midnight-ntwrk/midnight-js-indexer-public-data-provider \
+  @midnight-ntwrk/midnight-js-level-private-state-provider @midnight-ntwrk/midnight-js-node-zk-config-provider \
+  @midnight-ntwrk/testkit-js @midnight-ntwrk/wallet-sdk
+yarn add @midnightntwrk/midnight-js-protocol@6.0.0 @midnightntwrk/midnight-js-types@6.0.0 @midnightntwrk/midnight-js-contracts@6.0.0 \
+  @midnightntwrk/midnight-js-http-client-proof-provider@6.0.0 @midnightntwrk/midnight-js-indexer-public-data-provider@6.0.0 \
+  @midnightntwrk/midnight-js-level-private-state-provider@6.0.0 @midnightntwrk/midnight-js-node-zk-config-provider@6.0.0 \
+  @midnightntwrk/testkit-js@6.0.0 @midnightntwrk/wallet-sdk@2.0.1
+perl -pi -e 's#\@midnight-ntwrk/(midnight-js-|testkit-js)#\@midnightntwrk/$1#g' src/*.ts src/test/*.ts scripts/*.ts contracts/index.ts
+```
+
+Check that the project now has one copy of the Compact runtime, at 0.22.0:
+
+```bash
+yarn list --pattern @midnight-ntwrk/compact-runtime
+```
+
+```text
+└─ @midnight-ntwrk/compact-runtime@0.22.0
+```
+
+Skip this step once the repository's `package.json` lists `@midnightntwrk/midnight-js-contracts` at 6.0.0.
 
 ## Write the contract
 
@@ -65,7 +91,7 @@ The script runs `compact compile contracts/hello-world.compact contracts/managed
 
 ```text
 Compiling 1 circuits:
-  circuit "storeMessage" (k=6, rows=26)
+  circuit "storeMessage" (k=6, rows=36)
 Overall progress [====================] 1/1
 ```
 
@@ -75,7 +101,7 @@ The output lands in `contracts/managed/hello-world`:
 
 ```text
 contracts/managed/hello-world/
-├── compiler/   contract-info.json, a description of the contract for other tools
+├── compiler/   contract-info.json and contract-manifest.json, descriptions of the contract and its output for other tools
 ├── contract/   index.js and index.d.ts, the contract implementation
 ├── keys/       storeMessage.prover and storeMessage.verifier
 └── zkir/       storeMessage.zkir and storeMessage.bzkir, the circuit in ZKIR
@@ -110,14 +136,14 @@ The repository's tests deploy your compiled contract, call `storeMessage` with `
    The run ends with both tests passing:
 
    ```text
-   [11:53:49.163] INFO (63955): Wallet sync complete after 23 emissions
-   [11:53:49.174] INFO (63955): Providers initialized on 'local'. Ready to test!
-   [11:53:49.177] INFO (63955): Creating private state...
-   [11:54:09.014] INFO (63955): Setting the contract address...
-   [11:54:09.014] INFO (63955): Contract deployed at: 2e5b69411fcabd3e803fd2971fdae2ffe4482e7f3d0174d50b8a4f0f3abb29fb
-    ✓ src/test/hw.test.ts (2 tests) 37897ms
-        ✓ Deploys the contract  19846ms
-        ✓ Stores Hello World!  17347ms
+   [14:15:17.850] INFO (86563): Sync complete
+   [14:15:17.876] INFO (86563): Providers initialized on 'local'. Ready to test!
+   [14:15:17.878] INFO (86563): Creating private state...
+   [14:15:38.857] INFO (86563): Setting the contract address...
+   [14:15:38.857] INFO (86563): Contract deployed at: 94ca8a0dba6805407123622d40270c882578aed1cbf250de682d02e3509bfb98
+    ✓ src/test/hw.test.ts (2 tests) 63215ms
+        ✓ Deploys the contract  20993ms
+        ✓ Stores Hello World!  17287ms
 
     Test Files  1 passed (1)
          Tests  2 passed (2)
@@ -136,6 +162,7 @@ The repository's tests deploy your compiled contract, call `storeMessage` with `
 | Symptom | Fix |
 |---|---|
 | `language version X.Y.Z mismatch` (X.Y.Z is your compiler's language version, for example `0.22.0`) | Your compiler doesn't support the contract's language version. Install toolchain 0.37.0 with `compact update 0.37.0`. |
+| `Version mismatch: compiled code expects 0.22.0, runtime is 0.21.0` | The repository still uses Midnight.js 5.0.0. Run the upgrade commands in [Set up the project](#set-up-the-project), then rerun `yarn test:local`. |
 | `Cannot find module './managed/hello-world/contract/index.js'` | The contract isn't compiled. Run `yarn compile` before the tests. |
 | `Cannot connect to the Docker daemon` | Docker isn't running. Start Docker Desktop, wait for the engine to come up, then rerun `yarn env:up`. |
 | `yarn env:up` fails with `container ...-indexer-1 exited (1)` on the first start | The indexer started before the node produced its first block. Run `yarn env:up` again. |
