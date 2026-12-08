@@ -8,11 +8,7 @@ sidebar_position: 3
 tags: [tokens, shielded, compact, tutorial, mint, transfer, privacy]
 ---
 
-import Ledger8Banner from '@site/docs/_partials/_ledger8-banner.mdx';
-
 # Create and transfer a shielded token
-
-<Ledger8Banner />
 
 In the [unshielded token tutorial](/tokens/unshielded-token) you built an **unshielded** token: balances live on-chain, the contract reads its own balance with a single call, and a transfer is a straight `sendUnshielded`. This tutorial builds the **shielded** version of the same token, and the privacy model changes the design in ways worth seeing directly.
 
@@ -43,7 +39,7 @@ One more constraint shapes what a contract-mediated shielded transfer can do tod
 
 You reuse the unshielded tutorial's environment. In particular:
 
-- The toolchain (compactc 0.31.1), the local network (midnight-local-dev), and the proof server. See the [project setup](/tokens/unshielded-token#set-up-your-project).
+- The toolchain (compactc 0.37.0), the local network, and the proof server. See the [project setup](/tokens/unshielded-token#set-up-your-project).
 - `src/config.ts` and `src/wallet.ts`, **identical to the unshielded tutorial**. Copy them over unchanged.
 
 The packages are the same as the unshielded tutorial, so if you completed it you already have everything installed. The shielded contract introduces something the unshielded one did not need: **witnesses**, off-chain functions that supply values to a circuit. You use them to hand the contract its nonce seed and its minter secret from private state.
@@ -59,7 +55,7 @@ touch contracts/shielded-token.compact
 ### Set the language version, import the library, and declare the witnesses
 
 ```compact
-pragma language_version 0.23;
+pragma language_version 0.29;
 
 import CompactStandardLibrary;
 
@@ -160,7 +156,7 @@ All of the shielded TypeScript goes in `src/shielded/`. Two of the support files
 Create `src/shielded/witnesses.ts`:
 
 ```bash
-mkdir src/shielded
+mkdir -p src/shielded
 touch src/shielded/witnesses.ts
 ```
 
@@ -211,7 +207,7 @@ touch src/shielded/contract.ts
 It is the unshielded tutorial's wrapper with two changes: it points at the shielded output, and it supplies the witness instead of declaring the contract witness-free. Because the compiled output sits beside it under `src/shielded/managed/`, its internal paths look just like before:
 
 ```typescript
-import { CompiledContract } from '@midnight-ntwrk/midnight-js-protocol/compact-js';
+import { CompiledContract } from '@midnightntwrk/midnight-js-protocol/v9/compact-js';
 import path from 'node:path';
 import { witnesses } from './witnesses.js';
 
@@ -244,14 +240,18 @@ Create `src/shielded/providers.ts`:
 touch src/shielded/providers.ts
 ```
 
-It is identical to the unshielded tutorial except for the circuit name in the type, the private-state store name, and the `../` on the two shared imports:
+It is identical to the unshielded tutorial except for the circuit name in the type, the private-state store name, and the `../` on the two shared imports. The storage password stays the same on purpose. Both tutorials keep their contract signing keys in one store for your wallet, and Midnight.js refuses to open an existing store with a different password:
 
 ```typescript
-import { type MidnightProviders } from '@midnight-ntwrk/midnight-js-types';
-import { indexerPublicDataProvider } from '@midnight-ntwrk/midnight-js-indexer-public-data-provider';
-import { httpClientProofProvider } from '@midnight-ntwrk/midnight-js-http-client-proof-provider';
-import { NodeZkConfigProvider } from '@midnight-ntwrk/midnight-js-node-zk-config-provider';
-import { levelPrivateStateProvider } from '@midnight-ntwrk/midnight-js-level-private-state-provider';
+import {
+  createLedger9MidnightProvider,
+  createLedger9WalletProvider,
+  type MidnightProviders,
+} from '@midnightntwrk/midnight-js-types';
+import { indexerPublicDataProvider } from '@midnightntwrk/midnight-js-indexer-public-data-provider';
+import { httpClientProofProvider } from '@midnightntwrk/midnight-js-http-client-proof-provider';
+import { NodeZkConfigProvider } from '@midnightntwrk/midnight-js-node-zk-config-provider';
+import { levelPrivateStateProvider } from '@midnightntwrk/midnight-js-level-private-state-provider';
 import { type MidnightWalletProvider } from '../wallet.js';
 import { type NetworkConfig } from '../config.js';
 
@@ -269,7 +269,7 @@ export function buildProviders(
   return {
     privateStateProvider: levelPrivateStateProvider({
       privateStateStoreName: `shielded-token-${Date.now()}`,
-      privateStoragePasswordProvider: () => 'Shielded-Token-Test-Password',
+      privateStoragePasswordProvider: () => 'Unshielded-Token-Test-Password',
       accountId: wallet.getCoinPublicKey(),
     }),
     publicDataProvider: indexerPublicDataProvider(
@@ -281,8 +281,12 @@ export function buildProviders(
       config.proofServer,
       zkConfigProvider,
     ),
-    walletProvider: wallet,
-    midnightProvider: wallet,
+    // Midnight.js tags providers with the ledger eras they serve. The wallet
+    // is ledger 9 only, so these two calls lift it into the tagged interfaces.
+    walletProvider: createLedger9WalletProvider(wallet),
+    midnightProvider: createLedger9MidnightProvider((tx) => wallet.submitTx(tx)),
+    // The network ID and the transaction lifetime travel with the provider set.
+    config: { networkId: config.networkId, ttlSeconds: 3600 },
   };
 }
 ```
@@ -306,12 +310,12 @@ import { WebSocket } from 'ws';
 import { firstValueFrom } from 'rxjs';
 import { filter, timeout as rxTimeout } from 'rxjs/operators';
 import pino from 'pino';
-import { setNetworkId } from '@midnight-ntwrk/midnight-js-network-id';
-import { deployContract, submitCallTx } from '@midnight-ntwrk/midnight-js-contracts';
-import { type EnvironmentConfiguration } from '@midnight-ntwrk/testkit-js';
-import { UnshieldedAddress } from '@midnight-ntwrk/wallet-sdk';
-import { unshieldedToken } from '@midnight-ntwrk/midnight-js-protocol/ledger';
-import { toHex } from '@midnight-ntwrk/midnight-js-utils';
+import { deployContract, submitCallTx } from '@midnightntwrk/midnight-js-contracts';
+import { type EnvironmentConfiguration } from '@midnightntwrk/testkit-js';
+import { UnshieldedAddress } from '@midnightntwrk/wallet-sdk';
+import { unshieldedToken } from '@midnightntwrk/midnight-js-protocol/v9';
+import { ContractState } from '@midnightntwrk/midnight-js-protocol/v9/compact-runtime';
+import { toHex } from '@midnightntwrk/midnight-js-utils';
 import { getConfig } from '../config.js';
 import { MidnightWalletProvider, syncWallet } from '../wallet.js';
 import { buildProviders } from './providers.js';
@@ -327,13 +331,12 @@ import { createShieldedTokenPrivateState } from './witnesses.js';
 const logger = pino({ level: 'info', transport: { target: 'pino-pretty' } });
 ```
 
-Next, build the wallet from the seed, print its address so you can fund it, wait for NIGHT to arrive, sync the unshielded channel, register that NIGHT for DUST, and poll until DUST is available.
+Next, build the wallet from the seed, print its address so you can fund it, wait for NIGHT to arrive, wait for the unshielded and DUST wallets to sync, register that NIGHT for DUST, and poll until the wallet holds enough DUST.
 
 This is the same funding flow as the unshielded tutorial, included here in full:
 
 ```typescript
 const config = getConfig();
-setNetworkId(config.networkId);
 
 const env: EnvironmentConfiguration = {
   walletNetworkId: config.networkId,
@@ -376,16 +379,30 @@ await firstValueFrom(
 );
 logger.info('NIGHT received.');
 
-// 2) Wait for the unshielded channel to finish syncing before registering, so
-//    the wallet has an accurate view of its NIGHT UTXOs.
-logger.info('Waiting for the unshielded channel to sync...');
-const syncedState = await firstValueFrom(
-  wallet.wallet.state().pipe(
-    filter((s: any) => s.unshielded.progress?.isStrictlyComplete() === true),
-    rxTimeout({ each: 30 * 60_000 }),
-  ),
-);
-logger.info('Unshielded channel synced.');
+// 2) Wait for the unshielded and DUST wallets to finish syncing before
+//    registering. The unshielded wallet needs an accurate view of its NIGHT
+//    UTXOs, and the DUST wallet cannot build the registration until it has
+//    replayed the network's DUST history. Poll rather than hold a subscription
+//    open, because on Preview a new wallet's first DUST sync takes minutes.
+logger.info('Waiting for the unshielded and DUST wallets to sync...');
+const syncDeadline = Date.now() + 2 * 60 * 60_000; // up to two hours: the first sync grows with the DUST history
+let syncedState = await firstValueFrom(wallet.wallet.state());
+let syncPolls = 0;
+while (
+  !syncedState.unshielded.progress.isStrictlyComplete() ||
+  !syncedState.dust.progress.isStrictlyComplete()
+) {
+  if (Date.now() > syncDeadline) {
+    throw new Error('Timed out waiting for the wallet to sync.');
+  }
+  if (syncPolls++ % 30 === 0) {
+    const { appliedIndex, highestRelevantWalletIndex } = syncedState.dust.progress;
+    logger.info(`  DUST events synced: ${appliedIndex} of ${highestRelevantWalletIndex}`);
+  }
+  await new Promise((r) => setTimeout(r, 2_000));
+  syncedState = await firstValueFrom(wallet.wallet.state());
+}
+logger.info('Unshielded and DUST wallets synced.');
 
 // 3) Register NIGHT UTXOs for DUST generation. Fresh NIGHT is not registered
 //    automatically, and without DUST the wallet cannot pay any transaction fee.
@@ -400,7 +417,7 @@ if (unregistered.length > 0) {
   const recipe = await wallet.wallet.registerNightUtxosForDustGeneration(
     unregistered,
     wallet.unshieldedKeystore.getPublicKey(),
-    (payload: Uint8Array) => wallet.unshieldedKeystore.signData(payload),
+    (payload: Uint8Array) => wallet.unshieldedKeystore.signDataAsync(payload),
   );
   const finalized = await wallet.wallet.finalizeRecipe(recipe);
   const txId = await wallet.wallet.submitTransaction(finalized);
@@ -409,9 +426,11 @@ if (unregistered.length > 0) {
   logger.info('NIGHT is already registered for DUST generation.');
 }
 
-// 4) Wait until DUST is spendable. Poll the balance rather than holding a
-//    subscription open, which keeps memory flat on a long wait.
+// 4) Wait until the wallet holds enough DUST to pay for the transactions
+//    below. Poll the balance rather than holding a subscription open, which
+//    keeps memory flat on a long wait.
 logger.info('Waiting for DUST to be generated from your NIGHT...');
+const dustNeeded = 5n * 10n ** 15n; // 5 DUST, in SPECK
 const dustDeadline = Date.now() + 30 * 60_000;
 let dustBalance = 0n;
 while (Date.now() < dustDeadline) {
@@ -422,16 +441,16 @@ while (Date.now() < dustDeadline) {
     dustBalance = 0n;
   }
   logger.info(`  dust balance: ${dustBalance}`);
-  if (dustBalance > 0n) break;
+  if (dustBalance >= dustNeeded) break;
   await new Promise((r) => setTimeout(r, 15_000));
 }
-if (dustBalance <= 0n) {
+if (dustBalance < dustNeeded) {
   throw new Error('Timed out waiting for DUST to be generated.');
 }
 logger.info(`DUST available: ${dustBalance}`);
 ```
 
-On the local network the genesis wallet is already funded and registered, so the NIGHT wait returns immediately, registration reports it is already done, and DUST appears within a few seconds.
+On the local network the genesis wallet is already funded and registered, so the NIGHT wait returns immediately, registration reports it is already done, and the DUST wait passes on the first poll.
 
 Now the shielded-specific part. Build the providers, deploy the contract with the private state, and read the initial state:
 
@@ -447,8 +466,8 @@ const contractAddress = deployed.deployTxData.public.contractAddress;
 logger.info(`Deployed at ${contractAddress}`);
 
 async function readLedger() {
-  const state = await providers.publicDataProvider.queryContractState(contractAddress);
-  return ledger(state!.data);
+  const read = await providers.publicDataProvider.queryContractState(contractAddress);
+  return ledger(read!.contractState.deserialize({ v9: ContractState }).data);
 }
 
 logger.info(`initialized at deploy: ${(await readLedger()).initialized}`); // false
@@ -489,7 +508,7 @@ After syncing, the wallet should report 1,000 of the token's color in its shield
 
 ### Run it
 
-With the local network running in its own terminal, run the script against it with the genesis wallet seed, exactly as in the unshielded tutorial:
+With the local network running, run the script against it with the genesis wallet seed, exactly as in the unshielded tutorial:
 
 ```bash
 MIDNIGHT_NETWORK=local \
@@ -497,7 +516,7 @@ MIDNIGHT_SEED=0000000000000000000000000000000000000000000000000000000000000001 \
 npx tsx src/shielded/deploy.ts
 ```
 
-You should see the contract address, `initialized` flipping to true after the mint, and a wallet shielded balance of 1,000. To run against Preprod instead, use the same Preprod instructions as the [unshielded tutorial](/tokens/unshielded-token#run-against-preprod-instead).
+You should see the contract address, `initialized` flipping to true after the mint, and a wallet shielded balance of 1,000. To run against Preview instead, use the same Preview instructions as the [unshielded tutorial](/tokens/unshielded-token#run-against-a-public-network-instead).
 
 ## Go further with committed transfers and burns
 
