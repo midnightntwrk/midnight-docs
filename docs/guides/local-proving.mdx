@@ -14,18 +14,7 @@ tags: [midnight, proof-server, proving, zk, dapp]
 
 Every Midnight transaction that calls a contract, spends shielded tokens, or pays a fee in DUST carries zero-knowledge (ZK) proofs. Something has to build those proofs, and whatever builds them sees your private inputs. That is why the Midnight Foundation recommends proving on the user's own machine. This guide is for DApp developers. It shows what a proof server receives and why remote proving isn't recommended. It then walks you through connecting a DApp to a local proof server and to the wallet's proving provider. It also lists the proof server's endpoints and settings, and how much memory, CPU, and disk it needs.
 
-This guide describes proof server 8.1.3, Compact toolchain 0.31.1, Midnight.js 4.1.1, DApp Connector API 4.0.1, and Lace 2.4.2. The note below says what changes on the networks that run ledger 9.
-
-:::info Mainnet, Preview, and Preprod run ledger 9
-
-The versions above are ledger 8 versions, which no public network runs anymore. Mainnet has run ledger 9 since the ledger 9 network upgrade on 6 November 2026, Preview since its relaunch on 7 November 2026, and Preprod since its upgrade on 9 November 2026. For all three, run proof server 9.0.2 instead of 8.1.3, compile new contracts with Compact toolchain 0.37.0, and use Midnight.js 6.0.0. Proof server 9 differs from 8.1.3 in two ways that affect this guide:
-
-- `/proof-versions` returns `["V2", "V3"]` instead of `["V2"]`.
-- The default job capacity is `10` instead of `0` (no limit). With the default settings, a request that arrives while 10 jobs are already waiting gets HTTP 429.
-
-See [Ledger 9 upgrade](../relnotes/ledger-9) for what changed and what to do.
-
-:::
+This guide describes proof server 9.0.2, Compact toolchain 0.37.0, Midnight.js 6.0.0, and DApp Connector API 4.1.0, the versions the [compatibility matrix](../relnotes/support-matrix) lists for Mainnet, Preview, and Preprod. All three run ledger 9. For what changed from ledger 8, see [Ledger 9 upgrade](../relnotes/ledger-9).
 
 To start a proof server from Docker Desktop as a wallet user, see [Run the proof server](./run-proof-server).
 
@@ -34,8 +23,8 @@ To start a proof server from Docker Desktop as a wallet user, see [Run the proof
 These apply to every procedure in this guide:
 
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/) installed and running
-- Node.js v22 or later
-- A contract compiled with Compact toolchain 0.31.1, including its proving keys. See [install the Midnight toolchain](../getting-started/installation). Toolchain 0.31.1 pairs with Compact runtime 0.16.0 and compiles for ledger 8. Toolchains 0.34.0 and later compile for ledger 9, which Mainnet, Preview, and Preprod run. For the toolchain to use on those networks, see the note above.
+- Node.js 22.12 or later
+- A contract compiled with Compact toolchain 0.37.0, including its proving keys. See [install the Midnight toolchain](../getting-started/installation). Toolchain 0.37.0 pairs with Compact runtime 0.22.0 and compiles for ledger 9. Midnight.js 6.0.0 refuses ledger 9 contracts compiled with toolchain 0.36.x, so recompile those.
 
 {/* _mod-docs-content-type: CONCEPT */}
 ## What a proof server receives
@@ -69,7 +58,7 @@ The wallet proving provider is an interface, so what happens behind it depends o
 - **Lace.** In Lace 2.4.2, `getProvingProvider()` returns a provider that sends requests to the proof server address in the wallet's settings. That address is `http://localhost:6300` on every network, and the local proof server is the only choice the settings offer. A Lace user needs a local proof server running with either option.
 - **Other wallets.** A wallet can prove in its own process instead, in a browser with the wallet SDK's WebAssembly prover in a Web Worker, or natively on a mobile device. Check the wallet's own documentation to see where it proves.
 
-Proof server 8.1.3 produces one proof version, `V2`, which you can confirm at `/proof-versions`.
+Proof server 9.0.2 produces two proof versions, `V2` and `V3`, which you can confirm at `/proof-versions`.
 
 {/* _mod-docs-content-type: CONCEPT */}
 ## How a transaction gets its proofs
@@ -92,12 +81,10 @@ Start a proof server on your machine and point Midnight.js at it. This is the se
 1. Start the proof server. Use the version that the [compatibility matrix](../relnotes/support-matrix) lists for your network.
 
    ```bash
-   docker run -d --name proof-server -p 127.0.0.1:6300:6300 midnightntwrk/proof-server:8.1.3
+   docker run -d --name proof-server -p 127.0.0.1:6300:6300 midnightntwrk/proof-server:9.0.2
    ```
 
-   On Mainnet, Preview, and Preprod, which run ledger 9, use `midnightntwrk/proof-server:9.0.2` in place of 8.1.3. The checks that follow then return `9.0.2` from `/version`.
-
-   With 8.1.3, don't add arguments after the image name, because that image doesn't pass them to the proof server. To change a setting, pass an environment variable from [Proof server settings](#proof-server-settings) with `-e`.
+   To change a setting, pass its environment variable from [Proof server settings](#proof-server-settings) with `-e`, or add its flag after the image name.
 
 2. Check that it answers. The first start takes longer because it downloads the public parameters.
 
@@ -106,28 +93,28 @@ Start a proof server on your machine and point Midnight.js at it. This is the se
    ```
 
    ```text
-   8.1.3
+   9.0.2
    ```
 
 3. Install the proof provider and a ZK config provider.
 
    ```bash
-   npm install @midnight-ntwrk/midnight-js-http-client-proof-provider@4.1.1 \
-     @midnight-ntwrk/midnight-js-node-zk-config-provider@4.1.1
+   npm install @midnightntwrk/midnight-js-http-client-proof-provider@6.0.0 \
+     @midnightntwrk/midnight-js-node-zk-config-provider@6.0.0
    ```
 
 4. Create the proof provider. The ZK config provider reads the prover key, verifier key, and ZKIR that the compiler wrote for each circuit.
 
    ```typescript
-   import { httpClientProofProvider } from '@midnight-ntwrk/midnight-js-http-client-proof-provider';
-   import { NodeZkConfigProvider } from '@midnight-ntwrk/midnight-js-node-zk-config-provider';
+   import { httpClientProofProvider } from '@midnightntwrk/midnight-js-http-client-proof-provider';
+   import { NodeZkConfigProvider } from '@midnightntwrk/midnight-js-node-zk-config-provider';
 
    const zkConfigProvider = new NodeZkConfigProvider<'bump'>('./src/managed/vault');
 
    const proofProvider = httpClientProofProvider('http://localhost:6300', zkConfigProvider);
    ```
 
-   In a browser, use `FetchZkConfigProvider` from `@midnight-ntwrk/midnight-js-fetch-zk-config-provider` to load the same files over HTTP.
+   In a browser, use `FetchZkConfigProvider` from `@midnightntwrk/midnight-js-fetch-zk-config-provider` to load the same files over HTTP.
 
 5. Pass `proofProvider` and `zkConfigProvider` in the providers object you give to `deployContract` or `findDeployedContract`.
 
@@ -143,7 +130,7 @@ const PROOF_SERVER = process.env.PROOF_SERVER ?? 'http://localhost:6300';
 describe('local proof server', () => {
   it('runs the pinned version', async () => {
     const version = await (await fetch(`${PROOF_SERVER}/version`)).text();
-    expect(version).toBe('8.1.3');
+    expect(version).toBe('9.0.2');
   });
 
   it('is ready with an idle worker pool', async () => {
@@ -170,30 +157,35 @@ In a browser DApp, ask the connected wallet for its proving provider, so the use
 ### Prerequisites
 
 - A connected wallet API from the DApp Connector. See [Connect a React app to a wallet](./react-wallet-connect).
-- The compiled contract's `keys` and `zkir` folders served by your web app, so `FetchZkConfigProvider` can load them.
+- The compiled contract's `keys`, `zkir`, and `compiler` folders served by your web app, so `FetchZkConfigProvider` can load them. It checks each file against `compiler/contract-manifest.json` and refuses to load keys without it.
 
 ### Procedure
 
 1. Install the wallet proof provider next to the HTTP one.
 
    ```bash
-   npm install @midnight-ntwrk/midnight-js-dapp-connector-proof-provider@4.1.1 \
-     @midnight-ntwrk/midnight-js-http-client-proof-provider@4.1.1 \
-     @midnight-ntwrk/midnight-js-fetch-zk-config-provider@4.1.1
+   npm install @midnightntwrk/midnight-js-dapp-connector-proof-provider@6.0.0 \
+     @midnightntwrk/midnight-js-http-client-proof-provider@6.0.0 \
+     @midnightntwrk/midnight-js-fetch-zk-config-provider@6.0.0 \
+     @midnightntwrk/midnight-js-protocol@6.0.0 \
+     @midnightntwrk/midnight-js-types@6.0.0 \
+     @midnightntwrk/dapp-connector-api@4.1.0
    ```
 
 2. Build the proof provider from the wallet when it offers one, and from the local proof server when it doesn't.
 
    ```typescript
-   import type { ConnectedAPI } from '@midnight-ntwrk/dapp-connector-api';
-   import { CostModel } from '@midnight-ntwrk/ledger-v8';
-   import { dappConnectorProofProvider } from '@midnight-ntwrk/midnight-js-dapp-connector-proof-provider';
-   import { FetchZkConfigProvider } from '@midnight-ntwrk/midnight-js-fetch-zk-config-provider';
-   import { httpClientProofProvider } from '@midnight-ntwrk/midnight-js-http-client-proof-provider';
-   import type { ProofProvider } from '@midnight-ntwrk/midnight-js-types';
+   import type { ConnectedAPI } from '@midnightntwrk/dapp-connector-api';
+   import { CostModel } from '@midnightntwrk/midnight-js-protocol/v9';
+   import { dappConnectorProofProvider } from '@midnightntwrk/midnight-js-dapp-connector-proof-provider';
+   import { FetchZkConfigProvider } from '@midnightntwrk/midnight-js-fetch-zk-config-provider';
+   import { httpClientProofProvider } from '@midnightntwrk/midnight-js-http-client-proof-provider';
+   import type { ProofProvider } from '@midnightntwrk/midnight-js-types';
 
    export async function proofProviderFor(api: ConnectedAPI): Promise<ProofProvider> {
-     const zkConfigProvider = new FetchZkConfigProvider<'bump'>(window.location.origin, fetch.bind(window));
+     const zkConfigProvider = new FetchZkConfigProvider<'bump'>(window.location.origin, {
+       fetchFunc: fetch.bind(window),
+     });
 
      if (typeof api.getProvingProvider === 'function') {
        try {
@@ -235,72 +227,87 @@ export circuit bump(): [] {
 }
 ```
 
-Compile it with `compact compile +0.31.1 src/vault.compact src/managed/vault`, then run the test with a local proof server up. The `+0.31.1` picks the toolchain that matches Compact runtime 0.16.0 and ledger 8. If it isn't installed, `compact update 0.31.1 --no-set-default` adds it without changing your default.
+Compile it with `compact compile +0.37.0 src/vault.compact src/managed/vault`, then run the test with a local proof server up. The `+0.37.0` picks the toolchain that matches Compact runtime 0.22.0 and ledger 9. If it isn't installed, `compact update 0.37.0 --no-set-default` adds it without changing your default.
 
 ```typescript title="wallet-proving.test.ts"
 import { describe, expect, it } from 'vitest';
-import * as runtime from '@midnight-ntwrk/compact-runtime';
-import type { KeyMaterialProvider, WalletConnectedAPI } from '@midnight-ntwrk/dapp-connector-api';
-import { dappConnectorProvingProvider } from '@midnight-ntwrk/midnight-js-dapp-connector-proof-provider';
-import { httpClientProvingProvider } from '@midnight-ntwrk/midnight-js-http-client-proof-provider';
-import { NodeZkConfigProvider } from '@midnight-ntwrk/midnight-js-node-zk-config-provider';
-import {
-  createProverKey,
-  createVerifierKey,
-  createZKIR,
-  ZKConfigProvider,
-} from '@midnight-ntwrk/midnight-js-types';
+import * as runtime from '@midnightntwrk/midnight-js-protocol/v9/compact-runtime';
+import type { KeyMaterialProvider, WalletConnectedAPI } from '@midnightntwrk/dapp-connector-api';
+import { dappConnectorProvingProvider } from '@midnightntwrk/midnight-js-dapp-connector-proof-provider';
+import { NodeZkConfigProvider } from '@midnightntwrk/midnight-js-node-zk-config-provider';
+import { createCheckPayload, createProvingPayload, parseCheckResult } from '@midnightntwrk/midnight-js-protocol/v9';
+import { encodeContractKeyLocation, hashVerifierKey } from '@midnightntwrk/midnight-js-types';
 import { Contract } from './src/managed/vault/contract/index.js';
 
 const PROOF_SERVER = process.env.PROOF_SERVER ?? 'http://localhost:6300';
 const zkConfigProvider = new NodeZkConfigProvider<'bump'>('./src/managed/vault');
 
-// Run the circuit locally. The secret key is a witness, so it ends up in the proof preimage.
-const secretKey = new Uint8Array(32).fill(7);
-const contract = new Contract({
-  secretKey: ({ privateState }: { privateState: unknown }): [unknown, Uint8Array] => [privateState, secretKey],
-});
-const coinPublicKey = '0'.repeat(64);
-const deployed = contract.initialState(runtime.createConstructorContext({}, coinPublicKey));
-const { proofData } = contract.impureCircuits.bump(
-  runtime.createCircuitContext(
-    runtime.dummyContractAddress(),
-    coinPublicKey,
-    deployed.currentContractState,
-    deployed.currentPrivateState,
-  ),
-);
-const preimage = runtime.proofDataIntoSerializedPreimage(
-  proofData.input,
-  proofData.output,
-  proofData.publicTranscript,
-  proofData.privateTranscriptOutputs,
-  'bump',
-);
-
 describe('wallet proving', () => {
   it('proves through the wallet without naming a proof server', async () => {
+    // Run the circuit locally. The secret key is a witness, so it ends up in the proof preimage.
+    const secretKey = new Uint8Array(32).fill(7);
+    const contract = new Contract({
+      secretKey: ({ privateState }: { privateState: unknown }): [unknown, Uint8Array] => [privateState, secretKey],
+    });
+    const coinPublicKey = '0'.repeat(64);
+    const contractAddress = runtime.dummyContractAddress();
+    const deployed = await contract.initialState(runtime.createConstructorContext({}, coinPublicKey));
+    const call = await contract.impureCircuits.bump(
+      runtime.createCircuitContext({
+        circuitId: 'bump',
+        contractAddress,
+        coinPublicKeyOrZswapState: coinPublicKey,
+        contractState: deployed.currentContractState,
+        privateState: deployed.currentPrivateState,
+      }),
+    );
+    const [proofData] = call.context.callProofDataTrace;
+
+    // Midnight.js names a contract circuit by its address, its name, and the hash of its verifier key.
+    const keyLocation = encodeContractKeyLocation({
+      contractAddress,
+      circuitId: 'bump',
+      verifierKeyHash: hashVerifierKey(await zkConfigProvider.getVerifierKey('bump')),
+    });
+    const preimage = runtime.proofDataIntoSerializedPreimage(
+      proofData.input,
+      proofData.output,
+      proofData.publicTranscript,
+      proofData.privateTranscriptOutputs,
+      keyLocation,
+    );
+
     // Stands in for a wallet. It does what Lace 2.4.2 does: forward to the
     // proof server in the wallet's own settings, using the DApp's key material.
     const requested: string[] = [];
     const wallet: Pick<WalletConnectedAPI, 'getProvingProvider'> = {
-      getProvingProvider: async (keyMaterialProvider: KeyMaterialProvider) => {
-        class WalletZkConfig extends ZKConfigProvider<string> {
-          getZKIR = async (id: string) => {
-            requested.push(id);
-            return createZKIR(await keyMaterialProvider.getZKIR(id));
+      getProvingProvider: async (keys: KeyMaterialProvider) => {
+        const keyMaterial = async (keyLocation: string) => {
+          requested.push(keyLocation);
+          return {
+            proverKey: await keys.getProverKey(keyLocation),
+            verifierKey: await keys.getVerifierKey(keyLocation),
+            ir: await keys.getZKIR(keyLocation),
           };
-          getProverKey = async (id: string) => createProverKey(await keyMaterialProvider.getProverKey(id));
-          getVerifierKey = async (id: string) => createVerifierKey(await keyMaterialProvider.getVerifierKey(id));
-        }
-        return httpClientProvingProvider(PROOF_SERVER, new WalletZkConfig());
+        };
+        const post = async (path: string, body: Uint8Array) => {
+          const response = await fetch(`${PROOF_SERVER}${path}`, { method: 'POST', body: new Uint8Array(body) });
+          if (!response.ok) throw new Error(`${path} answered HTTP ${response.status}`);
+          return new Uint8Array(await response.arrayBuffer());
+        };
+        return {
+          check: async (preimage, keyLocation) =>
+            parseCheckResult(await post('/check', createCheckPayload(preimage, (await keyMaterial(keyLocation)).ir))),
+          prove: async (preimage, keyLocation, overwriteBindingInput) =>
+            post('/prove', createProvingPayload(preimage, overwriteBindingInput, await keyMaterial(keyLocation))),
+        };
       },
     };
 
     const provingProvider = await dappConnectorProvingProvider(wallet, zkConfigProvider);
-    const proof = await provingProvider.prove(preimage, 'bump');
+    const proof = await provingProvider.prove(preimage, keyLocation);
     expect(proof.length).toBeGreaterThan(0);
-    expect(requested).toContain('bump');
+    expect(requested).toContain(keyLocation);
   }, 120_000);
 });
 ```
@@ -328,9 +335,9 @@ The proof server proves a fixed number of requests at a time and queues the rest
 
 **Workers.** The number of workers is the number of proofs built at the same time. The default is two. Each `/check` and `/prove` request is one job. A job that arrives while every worker is busy waits as pending.
 
-**Queue limit.** The job capacity is the number of pending jobs the server allows. The default in 8.1.3 is `0`, which means no limit. With a limit set, a request that arrives while the queue is full gets HTTP 429 with the message `Job Queue full`. While the queue is full, `/ready` answers HTTP 503 with `"status":"busy"`.
+**Queue limit.** The job capacity is the number of pending jobs the server allows. The default in 9.0.2 is `10`. A capacity of `0` means no limit. With a limit set, a request that arrives while the queue is full gets HTTP 429 with the message `Job Queue full`. While the queue is full, `/ready` answers HTTP 503 with `"status":"busy"`.
 
-**Client behavior.** `httpClientProofProvider` waits up to five minutes for each request by default. It retries a request up to three times after HTTP 500 or 503. It doesn't retry after 429, so your code sees that error and decides when to try again.
+**Client behavior.** `httpClientProofProvider` gives each request up to five minutes by default, retries included. It retries a request up to three times after HTTP 429, 500, or 503, or when it can't connect, waiting 1, 2, and then 4 seconds, or as long as the server's `Retry-After` header says. A burst of requests against a full queue usually succeeds this way, and your code sees an error only when the last retry fails too.
 
 **Workers and speed.** More workers let more proofs run side by side. They don't make a single proof faster, and the proofs share the same processor cores and memory. Proving time and memory grow with the size of the circuit, as [Proof server sizing](#proof-server-sizing) shows. To size a server, time your own circuits: the proof server logs how long each request took.
 
@@ -397,36 +404,36 @@ Proof server 9.0.2 keeps these files in `/var/cache/midnight/zk-params` inside t
 
 ### Platforms
 
-Midnight publishes the `midnightntwrk/proof-server:9.0.2` image for `linux/amd64` and `linux/arm64`. Docker pulls the one that matches the machine, so the proof server runs natively on Apple silicon and on 64-bit Arm Linux. The Compact 0.36.1 compiler is also released for `x86_64` and `aarch64`, on both Linux and macOS.
+Midnight publishes the `midnightntwrk/proof-server:9.0.2` image for `linux/amd64` and `linux/arm64`. Docker pulls the one that matches the machine, so the proof server runs natively on Apple silicon and on 64-bit Arm Linux. The Compact 0.37.0 compiler is also released for `x86_64` and `aarch64`, on both Linux and macOS.
 
 {/* _mod-docs-content-type: REFERENCE */}
 ## Proof server settings
 
-These are the settings in proof server 8.1.3. With the Docker image, set them as environment variables, for example `-e MIDNIGHT_PROOF_SERVER_NUM_WORKERS=4`.
+These are the settings in proof server 9.0.2. With the Docker image, set them as environment variables, for example `-e MIDNIGHT_PROOF_SERVER_NUM_WORKERS=4`, or add the flags after the image name, for example `midnightntwrk/proof-server:9.0.2 --num-workers 4`.
 
 | Environment variable | Flag | Default | What it sets |
 | :---- | :---- | :---- | :---- |
-| `MIDNIGHT_PROOF_SERVER_PORT` | `--port` | `6300` | The port the server listens on. The Docker image starts the proof server with `--port $PORT`, so this variable has no effect there. Leave the port alone and change the host side of `-p` instead. |
+| `MIDNIGHT_PROOF_SERVER_PORT` | `--port` | `6300` | The port the server listens on inside the container. To reach it on another port, change the host side of `-p` instead. |
 | `MIDNIGHT_PROOF_SERVER_VERBOSE` | `--verbose` | off | Debug logging, which includes every request body. |
 | `MIDNIGHT_PROOF_SERVER_NUM_WORKERS` | `--num-workers` | `2` | How many proofs are built at the same time. |
-| `MIDNIGHT_PROOF_SERVER_JOB_CAPACITY` | `--job-capacity` | `0` | How many jobs can wait. `0` means no limit. |
+| `MIDNIGHT_PROOF_SERVER_JOB_CAPACITY` | `--job-capacity` | `10` | How many jobs can wait. `0` means no limit. |
 | `MIDNIGHT_PROOF_SERVER_JOB_TIMEOUT` | `--job-timeout` | `600` | Seconds before the server discards a job. |
 | `MIDNIGHT_PROOF_SERVER_NO_FETCH_PARAMS` | `--no-fetch-params` | off | Skips the downloads at startup. The server fetches each file the first time it needs it instead. |
 | `MIDNIGHT_PARAM_SOURCE` | none | `https://srs.midnight.network/` | Where the server downloads public parameters and built-in keys from. |
 
-The proof server keeps what it downloads in `/.cache/midnight` inside the container. Mount a volume there, for example `-v midnight-zk-params:/.cache/midnight`, and later containers start from the cache without downloading anything. In proof server 9.0.2, the cache is `/var/cache/midnight/zk-params`; see [Disk and downloads](#disk-and-downloads). `MIDNIGHT_PROOF_SERVER_NO_FETCH_PARAMS=true` skips the download at startup, but it doesn't make the proof server work offline. Anything missing from the cache downloads the first time a proof needs it.
+The proof server keeps what it downloads in `/var/cache/midnight/zk-params` inside the container. Mount a volume there, for example `-v midnight-zk-params:/var/cache/midnight/zk-params`, and later containers start from the cache without downloading anything. See [Disk and downloads](#disk-and-downloads). `MIDNIGHT_PROOF_SERVER_NO_FETCH_PARAMS=true` skips the download at startup, but it doesn't make the proof server work offline. Anything missing from the cache downloads the first time a proof needs it.
 
 {/* _mod-docs-content-type: REFERENCE */}
 ## Proof server endpoints
 
-These are the HTTP endpoints in proof server 8.1.3. Midnight.js and the wallet SDK both call `/check` and `/prove`. The other endpoints are for health checks and tooling.
+These are the HTTP endpoints in proof server 9.0.2. Midnight.js and the wallet SDK both call `/check` and `/prove`. The other endpoints are for health checks and tooling.
 
 | Endpoint | Method | What it does |
 | :---- | :---- | :---- |
 | `/health` | `GET` | Returns `{"status":"ok","timestamp":"..."}` when the server is up. `/` returns the same response. |
-| `/version` | `GET` | Returns the server version as plain text, for example `8.1.3`. |
+| `/version` | `GET` | Returns the server version as plain text, for example `9.0.2`. |
 | `/ready` | `GET` | Returns `status`, `jobsProcessing`, `jobsPending`, and `jobCapacity`. Answers 503 with `"status":"busy"` when the queue is full. |
-| `/proof-versions` | `GET` | Returns the proof versions the server produces, `["V2"]` in 8.1.3. |
+| `/proof-versions` | `GET` | Returns the proof versions the server produces, `["V2", "V3"]` in 9.0.2. |
 | `/check` | `POST` | Runs a proof preimage against its circuit without building a proof. |
 | `/prove` | `POST` | Builds the proof for one preimage. |
 | `/prove-tx` | `POST` | Proves a whole transaction. Deprecated. Midnight.js doesn't use it. |
@@ -437,9 +444,9 @@ The proving endpoints take and return binary bodies. These are the errors a DApp
 
 | What the DApp sees | What it means |
 | :---- | :---- |
-| `request to http://localhost:6300/check failed` | Nothing is listening at the proof server address. The client retries the connection three times, so the error arrives after about seven seconds. The reason after `failed` is empty when the address is `localhost`, and `connect ECONNREFUSED 127.0.0.1:6300` when it is `127.0.0.1`. Start the proof server, or fix the address. |
+| `Proof Server request failed: url="http://localhost:6300/check"` | Nothing is listening at the proof server address. The client retries the connection three times, so the error arrives after about seven seconds. Its cause reads `request to http://localhost:6300/check failed, reason:`, with the reason empty when the address is `localhost` and `connect ECONNREFUSED 127.0.0.1:6300` when it is `127.0.0.1`. Start the proof server, or fix the address. |
 | `Failed Proof Server response: ... code="400"` | The server rejected the request. One cause is keys that don't match the circuit, so recompile the contract and reload its keys. The proof server log has the reason. |
-| `Failed Proof Server response: ... code="429"` | The queue is full. Wait and send the request again. |
+| `Failed Proof Server response: ... code="429"` | The queue was still full after the client's three retries. Wait and send the request again, or raise the job capacity. |
 
 ## Additional resources
 
