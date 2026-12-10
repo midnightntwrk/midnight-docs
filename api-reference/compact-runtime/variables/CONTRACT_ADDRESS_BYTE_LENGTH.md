@@ -1,8 +1,8 @@
-[**@midnight-ntwrk/compact-runtime v0.22.0**](../README.md)
+[**@midnightntwrk/compact-runtime-v1 v0.23.0-rc.0**](../README.md)
 
 ***
 
-[@midnight-ntwrk/compact-runtime](../globals.md) / CONTRACT\_ADDRESS\_BYTE\_LENGTH
+[@midnightntwrk/compact-runtime-v1](../globals.md) / CONTRACT\_ADDRESS\_BYTE\_LENGTH
 
 # Variable: CONTRACT\_ADDRESS\_BYTE\_LENGTH
 

@@ -1,8 +1,8 @@
-[**@midnight-ntwrk/compact-runtime v0.22.0**](../README.md)
+[**@midnightntwrk/compact-runtime-v1 v0.23.0-rc.0**](../README.md)
 
 ***
 
-[@midnight-ntwrk/compact-runtime](../globals.md) / secp256k1EcdsaRecover
+[@midnightntwrk/compact-runtime-v1](../globals.md) / secp256k1EcdsaRecover
 
 # Function: secp256k1EcdsaRecover()
 

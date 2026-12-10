@@ -84,6 +84,37 @@ struct Secp256k1EcdsaSignature {
 }
 ```
 
+### `Secp256r1EcdsaSignature`
+
+An ECDSA signature over the secp256r1 (also known as P256) curve, used with
+[`secp256r1EcdsaVerify`](#secp256r1ecdsaverify). The `r` and `s` components are
+`Secp256r1Scalar`s.
+
+```compact
+struct Secp256r1EcdsaSignature {
+  r: Secp256r1Scalar;
+  s: Secp256r1Scalar;
+}
+```
+
+### `Ed25519Signature`
+
+An Ed25519 signature, used with [`ed25519Verify`](#ed25519verify): the
+commitment point `r` (a [`Curve25519Point`](#curve25519point)) and the response
+scalar `s` (a [`Curve25519Scalar`](#curve25519scalar)).
+
+A standard 64-byte Ed25519 signature is the 32-byte encoding of `r` followed by
+`s` as a 32-byte little-endian integer (RFC 8032 section 5.1.6).
+
+A public key is decoded the same way as `r`, from its 32 bytes.
+
+```compact
+struct Ed25519Signature {
+  r: Curve25519Point;
+  s: Curve25519Scalar;
+}
+```
+
 ### `MerkleTreeDigest`
 
 The root hash of a Merkle tree, represented by a single `Field`.
@@ -143,6 +174,10 @@ Used in:
 - [`mergeCoinImmediate`](#mergecoinimmediate)
 - [`createZswapOutput`](#createzswapoutput)
 
+When compiling for ledger 10 (using `--feature-ledger-10` flag), a contract also stores and spends its
+coins as `ShieldedCoinInfo`, so it is used in [`sendShielded`](#sendshielded),
+[`mergeCoin`](#mergecoin) and [`createZswapInput`](#createzswapinput) as well.
+
 ```compact
 struct ShieldedCoinInfo {
   nonce: Bytes<32>;
@@ -169,6 +204,8 @@ struct QualifiedShieldedCoinInfo {
   mt_index: Uint<64>;
 }
 ```
+
+**This struct type and circuits referencing it are not available when compiling for ledger 10 (by using `--feature-ledger-10` flag).**
 
 ### `ZswapCoinPublicKey`
 
@@ -235,18 +272,9 @@ contract as a recipient.
 
 Events are struct types that can be emitted using an `emit` operation.
 
-The standard library's token circuits do not emit these events themselves.
-For example, [`sendUnshielded`](#sendunshielded),
-[`receiveUnshielded`](#receiveunshielded),
-[`receiveShielded`](#receiveshielded) and
-[`mintUnshieldedToken`](#mintunshieldedtoken) emit nothing, so a contract that
-wants an event for one of these operations must `emit` it.
-
 ### `ShieldedSpend`
 
 Shielded coin consumed, new coin created for a user recipient.
-
-Serialized size is 32.
 
 ```compact
 struct ShieldedSpend {
@@ -259,8 +287,6 @@ struct ShieldedSpend {
 A contract accepts an incoming shielded coin.
 
 `contractAddress` set when received by a contract, absent for user recipients.
-
- Serialized size is 578.
 
 ```compact
 struct ShieldedReceive {
@@ -276,8 +302,6 @@ New shielded tokens created.
 
 `tokenType` derived by the consumer from `domainSep` + `ContractLog.address`.
 
- Serialized size is 81.
- 
 ```compact
 struct ShieldedMint {
   commitment: Bytes<32>, // indexed
@@ -292,8 +316,6 @@ Shielded coin sent to the burn address.
 
 Supply tracking — tokens permanently removed from circulation.
 
-Serialized size is 49.
- 
 ```compact
 struct ShieldedBurn {
   nullifier: Bytes<32>, // indexed
@@ -304,8 +326,6 @@ struct ShieldedBurn {
 ### `UnshieldedSpend`
 
 Public token sent from a sender.
-
-Serialized size is 145.
 
 ```compact
 struct UnshieldedSpend {
@@ -320,8 +340,6 @@ struct UnshieldedSpend {
 
 Public token sent to a recipient.
 
-Serialized size is 145.
-
 ```compact
 struct UnshieldedReceive {
   recipient: Either<ZswapCoinPublicKey, ContractAddress>, // indexed
@@ -335,8 +353,6 @@ struct UnshieldedReceive {
 
 New unshielded tokens created.
 
-Serialized size is 80.
-
 ```compact
 struct UnshieldedMint {
   domainSep: Bytes<32>, // indexed
@@ -348,8 +364,6 @@ struct UnshieldedMint {
 ### `UnshieldedBurn`
 
 Unshielded coin sent to the burn address.
-
-Serialized size is 113.
 
 ```compact
 struct UnshieldedBurn {
@@ -363,8 +377,6 @@ struct UnshieldedBurn {
 
 Contract operations suspended.
 
-Serialized size is 0.
-
 ```compact
 struct Paused {}
 ```
@@ -373,8 +385,6 @@ struct Paused {}
 
 Contract operations resumed.
 
-Serialized size is 0.
-
 ```compact
 struct Unpaused {}
 ```
@@ -382,8 +392,6 @@ struct Unpaused {}
 ### `Misc`
 
 Miscellaneous event type.
-
-Serialized size is 288.
 
 ```compact
 struct Misc {
@@ -673,6 +681,130 @@ This function extracts the affine y-coordinate from a
 circuit secp256k1PointY(pt: Secp256k1Point): Secp256k1Base;
 ```
 
+### `Secp256r1Point`
+
+This is a native type.
+
+The type of points on the secp256r1 elliptic curve.  It represents a pair of
+affine x- and y-coordinates.  The coordinates are `Secp256r1Base` values.
+Secp256r1 points cannot be created in Compact, but they can be passed as circuit
+arguments and returned from witness functions.  The behavior of operating on an
+invalid secp256r1 curve point is undefined.  You will not normally be able to
+construct proofs involving invalid secp256r1 curve points.
+
+The (additive) identity point does not have a representation as a pair of
+coordinates.  It is represented in Compact as `default<Secp256r1Point>`.
+
+### `Secp256r1Base`
+
+This is a native type.
+
+The type of values between 0 (inclusive) and the order of the base field of the
+secp256r1 elliptic curve (exclusive).  It is the type of the affine coordinates
+of a point on that curve.
+
+The maximum value (one less than the field order) is (decimal)
+115792089210356248762697446949407573530086143415290314195533631308867097853950
+and (hexadecimal)
+0xffffffff00000001000000000000000000000000fffffffffffffffffffffffe.
+
+### `Secp256r1Scalar`
+
+This is a native type.
+
+The type of numeric values betwen 0 (inclusive) and the order of the secp256r1
+group (exclusive).  This is the type of the scalars used to multiply secp256r1
+curve points.
+
+The maximum value (one less than the field order) is (decimal)
+115792089210356248762697446949407573529996955224135760342422259061068512044368
+and (hexadecimal)
+0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632550.
+
+### `secp256r1PointX`
+
+This is a native circuit.
+
+This function extracts the affine x-coordinate from a
+[`Secp256r1Point`](#secp256r1point).
+
+```compact
+circuit secp256r1PointX(pt: Secp256r1Point): Secp256r1Base;
+```
+
+### `secp256r1PointY`
+
+This is a native circuit.
+
+This function extracts the affine y-coordinate from a
+[`Secp256r1Point`](#secp256r1point).
+
+```compact
+circuit secp256r1PointY(pt: Secp256r1Point): Secp256r1Base;
+```
+
+### `Curve25519Point`
+
+This is a native type.
+
+The type of points on Curve25519 in its twisted Edwards form (the curve of
+Ed25519).  It represents a pair of affine x- and y-coordinates.  The coordinates
+are `Curve25519Base` values.  Curve25519 points cannot be created in Compact,
+but they can be passed as circuit arguments and returned from witness functions.
+The behavior of operating on an invalid Curve25519 point is undefined.  You will
+not normally be able to construct proofs involving invalid Curve25519 points,
+nor points outside the prime-order subgroup.
+
+The (additive) identity point is `(0, 1)`.
+
+### `Curve25519Base`
+
+This is a native type.
+
+The type of values between 0 (inclusive) and the order of the base field of
+Curve25519, 2^255 - 19 (exclusive).  It is the type of the affine coordinates
+of a point on that curve.
+
+The maximum value (one less than the field order) is (decimal)
+57896044618658097711785492504343953926634992332820282019728792003956564819948
+and (hexadecimal)
+0x7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffec.
+
+### `Curve25519Scalar`
+
+This is a native type.
+
+The type of numeric values between 0 (inclusive) and the order of the
+prime-order subgroup of Curve25519 (exclusive).  This is the type of the scalars
+used to multiply Curve25519 points.
+
+The maximum value (one less than the subgroup order) is (decimal)
+7237005577332262213973186563042994240857116359379907606001950938285454250988
+and (hexadecimal)
+0x1000000000000000000000000000000014def9dea2f79cd65812631a5cf5d3ec.
+
+### `curve25519PointX`
+
+This is a native circuit.
+
+This function extracts the affine x-coordinate from a
+[`Curve25519Point`](#curve25519point).
+
+```compact
+circuit curve25519PointX(pt: Curve25519Point): Curve25519Base;
+```
+
+### `curve25519PointY`
+
+This is a native circuit.
+
+This function extracts the affine y-coordinate from a
+[`Curve25519Point`](#curve25519point).
+
+```compact
+circuit curve25519PointY(pt: Curve25519Point): Curve25519Base;
+```
+
 ### `ecAdd`
 
 This is a native circuit.
@@ -681,10 +813,14 @@ This function adds two elliptic curve points. It is polymorphic for the
 following types:
 * [`JubjubPoint`](#jubjubpoint)s
 * [`Secp256k1Point`](#secp256k1point)s.
+* [`Secp256r1Point`](#secp256r1point)s.
+* [`Curve25519Point`](#curve25519point)s.
 
 ```compact
 circuit ecAdd(a: JubjubPoint, b: JubjubPoint): JubjubPoint;
 circuit ecAdd(a: Secp256k1Point, b: Secp256k1Point): Secp256k1Point;
+circuit ecAdd(a: Secp256r1Point, b: Secp256r1Point): Secp256r1Point;
+circuit ecAdd(a: Curve25519Point, b: Curve25519Point): Curve25519Point;
 ```
 
 ### `ecNeg`
@@ -706,10 +842,14 @@ This function multiplies an elliptic curve point by a scalar. It is polymorphic 
 following types:
 * [`JubjubPoint`](#jubjubpoint)s
 * [`Secp256k1Point`](#secp256k1point)s.
+* [`Secp256r1Point`](#secp256r1point)s.
+* [`Curve25519Point`](#curve25519point)s.
 
 ```compact
 circuit ecMul(a: JubjubPoint, b: JubjubScalar): JubjubPoint;
 circuit ecMul(a: Secp256k1Point, b: Secp256k1Scalar): Secp256k1Point;
+circuit ecMul(a: Secp256r1Point, b: Secp256r1Scalar): Secp256r1Point;
+circuit ecMul(a: Curve25519Point, b: Curve25519Scalar): Curve25519Point;
 ```
 
 ### `ecMulGenerator`
@@ -720,10 +860,14 @@ This function multiplies the primary group generator of a curve by a
 scalar. It is polymorphic for the following types:
 * [`JubjubPoint`](#jubjubpoint)s
 * [`Secp256k1Point`](#secp256k1point)s.
+* [`Secp256r1Point`](#secp256r1point)s.
+* [`Curve25519Point`](#curve25519point)s.
 
 ```compact
 circuit ecMulGenerator(b: JubjubScalar): JubjubPoint;
 circuit ecMulGenerator(b: Secp256k1Scalar): Secp256k1Point;
+circuit ecMulGenerator(b: Secp256r1Scalar): Secp256r1Point;
+circuit ecMulGenerator(b: Curve25519Scalar): Curve25519Point;
 ```
 
 ### `neg`
@@ -735,10 +879,18 @@ Negates a field element, i.e. returns the value `y` such that
 that works over types: 
 * `Secp256k1Base`
 * `Secp256k1Scalar`
+* `Secp256r1Base`
+* `Secp256r1Scalar`
+* `Curve25519Base`
+* `Curve25519Scalar`
 
 ```compact
 circuit neg(s: Secp256k1Base): Secp256k1Base;
 circuit neg(s: Secp256k1Scalar): Secp256k1Scalar;
+circuit neg(s: Secp256r1Base): Secp256r1Base;
+circuit neg(s: Secp256r1Scalar): Secp256r1Scalar;
+circuit neg(s: Curve25519Base): Curve25519Base;
+circuit neg(s: Curve25519Scalar): Curve25519Scalar;
 ```
 
 ### `inv`
@@ -750,10 +902,18 @@ Returns the multiplicative inverse of a field element, i.e. the value
 that works over types: 
 * `Secp256k1Base`
 * `Secp256k1Scalar`
+* `Secp256r1Base`
+* `Secp256r1Scalar`
+* `Curve25519Base`
+* `Curve25519Scalar`
 
 ```compact
 circuit inv(s: Secp256k1Base): Secp256k1Base;
 circuit inv(s: Secp256k1Scalar): Secp256k1Scalar;
+circuit inv(s: Secp256r1Base): Secp256r1Base;
+circuit inv(s: Secp256r1Scalar): Secp256r1Scalar;
+circuit inv(s: Curve25519Base): Curve25519Base;
+circuit inv(s: Curve25519Scalar): Curve25519Scalar;
 ```
 
 ### `hashToCurve`
@@ -824,6 +984,254 @@ low 20 bytes of the Keccak-256 hash of the [`Secp256k1Point`](#secp256k1point).
 
 ```compact
 circuit secp256k1EthereumAddress(pk: Secp256k1Point): Bytes<20>;
+```
+
+### `secp256r1EcdsaVerify`
+
+Verifies an ECDSA signature over the secp256r1 (also known as P256) curve. Takes
+a 32-byte message hash, a [`Secp256r1EcdsaSignature`](#secp256r1ecdsasignature),
+and a public key (a [`Secp256r1Point`](#secp256r1point)).
+Asserts that the verification key is not the identity (default) Secp256r1Point.
+Returns true if the signature is valid; false otherwise.
+
+As for [`secp256k1EcdsaVerify`](#secp256k1ecdsaverify), the circuit takes
+`msgHash` as given and does not constrain it to any message, and a wider digest
+is verified by passing its leading 32 bytes.
+
+To actually enforce that a signature is valid in a Compact circuit, use an
+`assert` that the result is true.
+
+```compact
+circuit secp256r1EcdsaVerify(msgHash: Bytes<32>, sig: Secp256r1EcdsaSignature, pk: Secp256r1Point): Boolean;
+```
+
+### `ed25519Verify`
+
+Verifies an Ed25519 signature (RFC 8032) over a message of `n` bytes. Takes the
+message, an [`Ed25519Signature`](#ed25519signature), and a public key (a
+[`Curve25519Point`](#curve25519point)). The message is hashed in-circuit with
+SHA-512, as the standard prescribes.
+This is plain Ed25519 only: signatures made with the Ed25519ctx or Ed25519ph
+(pre-hashed) variants of RFC 8032 do not verify.
+Asserts that the verification key is not the identity Curve25519Point.
+Returns true if the signature is valid; false otherwise.
+
+To actually enforce that a signature is valid in a Compact circuit, use an
+`assert` that the result is true.
+
+```compact
+circuit ed25519Verify<#n>(msg: Bytes<n>, sig: Ed25519Signature, pk: Curve25519Point): Boolean;
+```
+
+### `Accumulator`
+
+**available only when compiling for ledger 10 (`--feature-ledger-10`)**
+
+This is a native type.
+
+An accumulator holds the deferred final check of one or more proofs verified
+inside a circuit by [`prepareVerification`](#prepareverification).  Nothing is
+verified until the accumulator reaches
+[`verifyAccumulator`](#verifyaccumulator), which exposes it so that the check
+happens when the transaction's own proof is verified.
+
+Each accumulator must be used exactly once.  An accumulator is used by:
+* binding it with `const`,
+* passing it to a circuit, to [`accumulate`](#accumulate), or to
+  [`verifyAccumulator`](#verifyaccumulator),
+* returning it from a circuit that is not exported, or
+* yielding it from a branch of an `if` or a conditional expression (`? :`).
+
+A circuit computes both branches of an `if`, so a branch cannot use an
+accumulator bound outside the `if`; it can only use, or yield, accumulators it
+produces itself.  The code after a `return` inside an `if` counts as the other
+branch, so it cannot use them either: use such an accumulator before the `if`.
+When both branches of an `if` return, every accumulator bound before it must
+already be used.
+
+A witness may return an accumulator, and an exported circuit may take one as
+an argument: the accumulator an inner proof carries
+(see [`prepareVerification`](#prepareverification)).  Such an accumulator can
+only be used as `prepareVerification`'s public inputs, either as an element of a
+tuple literal written there or as the whole argument, which binds it to the
+inner proof.  It can get there directly, through `const` bindings and anonymous
+circuits called on the spot, or by being yielded from a branch of an `if`.  It
+cannot be passed to
+`accumulate`, `verifyAccumulator`, or another circuit, nor returned: on its own
+it proves nothing, since a prover can always supply one that passes.
+Otherwise an accumulator cannot be stored in a ledger field, passed to a
+witness or to a circuit of another contract, returned from an exported circuit,
+or placed in a tuple, vector, or structure.  It cannot
+be compared, serialized, or deserialized, and it has no default value.
+`disclose` passes an accumulator through unchanged.  An accumulator bound
+outside a `for` loop, `map`, or `fold` cannot be used inside it.
+
+### `verifyProof`
+
+**available only when compiling for ledger 10 (`--feature-ledger-10`)**
+
+This is a native circuit.
+
+Verifies one inner proof.  It is called as `verifyProof(vk, publicInputs, proof)`
+and returns nothing:
+
+```compact
+verifyProof("inner.verifier", [x, y], disclose(innerProof()));
+```
+
+It is short for
+`verifyAccumulator(prepareVerification(vk, publicInputs, proof))`, so it takes
+the arguments of [`prepareVerification`](#prepareverification) and follows all
+of its rules, and the proof is checked when the transaction's own proof is
+verified.  Use `prepareVerification` and [`accumulate`](#accumulate) instead
+to verify several proofs with one accumulator, which is cheaper than verifying
+each separately.
+
+### `prepareVerification`
+
+**available only when compiling for ledger 10 (`--feature-ledger-10`)**
+
+This is a native circuit.
+
+Partially verifies an inner proof in-circuit and returns an
+[`Accumulator`](#accumulator) holding its deferred final check.  The proof is
+verified only once that accumulator reaches
+[`verifyAccumulator`](#verifyaccumulator), possibly combined with others by
+[`accumulate`](#accumulate).
+
+It is called as `prepareVerification(vk, publicInputs, proof)` and returns an
+`Accumulator`:
+
+* `vk` must be a string literal naming the inner proof's verifying key file,
+  whose name ends in `.verifier`.  The compiler looks for a relative name first
+  in the directory of the file containing the call, then along the compact path,
+  reads the file at compile time, and embeds the key in the circuit.  The file
+  must be a non-empty regular file, not a symbolic link, of at most 1 MiB.  It
+  holds the key as midnight-zk-stdlib 3 writes it (`MidnightVK::write` with
+  `SerdeFormat::Processed`), the form ZKIR 4 reads.  A key written for ZKIR 3 is
+  in an older form, which is refused when the circuit's keys are generated: the
+  inner circuit's key must be generated again.
+* `publicInputs` are the inner proof's public inputs: any value made only of
+  `Field`, `Uint`, and `Boolean` values, such as a tuple `[x, y]`, a
+  `Vector<n, Field>`, or a structure.  Each `Field`, `Uint`, and `Boolean` is
+  one field of the inner proof's instance, in order, with a structure's fields
+  in the order it declares them.  `prepareVerification` takes no generic
+  arguments.
+* `proof` is the inner proof, an `Opaque<"Uint8Array">`, typically returned
+  by a witness and so wrapped in `disclose` (see below).  It must be a proof as
+  midnight-zk-stdlib 3 makes it with the Poseidon transcript.  The proofs
+  Midnight's proof server makes for Compact circuits use a Blake2b transcript,
+  so they are refused: a Compact circuit's own proof cannot be an inner proof.
+
+```compact
+const acc = prepareVerification("inner.verifier", [x, y], disclose(innerProof()));
+```
+
+An inner proof that verified proofs of its own, such as a step of an IVC
+chain, carries an [`Accumulator`](#accumulator) in its instance.  That
+accumulator may be an element of a tuple literal written as `publicInputs`, or
+the whole of `publicInputs` when the instance holds nothing else.  It is
+returned by a witness or passed as an argument of the exported circuit, and
+either way is built in TypeScript with `Accumulator.fromPublicInputs`.  Its
+encoding takes its place in the instance, binding it to the inner proof, and
+it is accumulated into the result, so that its check happens too:
+
+```compact
+const acc = prepareVerification("ivc.verifier", [steps, disclose(carried())], disclose(ivcProof()));
+```
+
+The accumulator's position in `publicInputs` must match the inner circuit's
+instance; the example above assumes an inner circuit that carries it last.
+
+Pass a carried accumulator as an `Accumulator`, never as its fields.  The
+same values passed as `Field`s still match the inner proof's instance, so the
+proof verifies, but the accumulator is never accumulated and its check never
+happens.  The compiler cannot catch this, since a verifying key does not
+record whether its proof carries an accumulator.
+
+A circuit that calls `prepareVerification`, directly or through another
+circuit, is impure.  In a branch that is not taken, `prepareVerification`
+consumes no proof and its accumulator is trivially valid.  A constructor cannot
+call it, directly or through another circuit: a constructor is not proved on
+chain, so the verification would never take effect.
+
+When the circuit runs, `prepareVerification` checks the proof against the key
+and the public inputs, final check included, and fails if the proof is
+malformed, was made for another key, or does not hold for those public inputs.
+So a bad inner proof is refused when the circuit is called, before anything is
+sent to a proof server.  The check is skipped when an accumulator among the
+public inputs was computed by the circuit rather than supplied to it, as
+its value is not known until the circuit is proved; such a proof is still
+refused when the circuit is proved.  Likewise, a carried accumulator's own final
+check happens only when the circuit is proved: the check here confirms that the
+inner proof carries it, not that it holds.
+
+The circuit shows that some proof verifies against the key for these public
+inputs.  It does not bind the value of `proof` to that proof: a prover can give
+the circuit one value as `proof` and have a different valid proof verified.  So
+a hash or a stored copy of `proof` does not identify the proof that was
+verified.  Any claim the contract expects the inner proof to attest to must be
+bound through the inner proof's public inputs.  To stop an action being
+replayed, bind there an identifier that every valid proof of that action
+shares, and have the contract reject identifiers it has already used.  One the
+prover can choose afresh for each proof stops nothing.
+
+Whether a `prepareVerification` runs can be observed, so calling it in a branch
+whose condition depends on witness data discloses that condition.  The
+accumulator `verifyAccumulator` exposes is a deterministic function of the
+public inputs and the proof: verifying the same inner proof on its own in two
+transactions exposes the same accumulator and makes them linkable, and combined
+with other accumulators it may still be linkable.  So the public inputs,
+including any accumulator among them, and the proof are treated as disclosed,
+and ones derived from witness data must be wrapped in `disclose`.
+
+For example, this circuit verifies two proofs of the same value against
+different keys:
+
+```compact
+import CompactStandardLibrary;
+
+witness proofA(): Opaque<"Uint8Array">;
+witness proofB(): Opaque<"Uint8Array">;
+
+export ledger attested: Field;
+
+export circuit attest(x: Field): [] {
+  attested = disclose(x);
+  const a = prepareVerification("a.verifier", [attested], disclose(proofA()));
+  const b = prepareVerification("b.verifier", [attested], disclose(proofB()));
+  verifyAccumulator(accumulate(a, b));
+}
+```
+
+### `accumulate`
+
+**available only when compiling for ledger 10 (`--feature-ledger-10`)**
+
+This is a native circuit.
+
+Combines two or more [`Accumulator`](#accumulator)s into one, which is valid
+if and only if all of them are.  It is called as `accumulate(a, b, ...)` with
+any number of accumulators, at least two, and returns an `Accumulator`:
+
+```compact
+verifyAccumulator(accumulate(a, b, c));
+```
+
+### `verifyAccumulator`
+
+**available only when compiling for ledger 10 (`--feature-ledger-10`)**
+
+This is a native circuit.
+
+Exposes an [`Accumulator`](#accumulator) so that the final check of every proof
+it holds happens when the transaction's own proof is verified.  Each
+`verifyAccumulator` exposes a separate accumulator, so combining accumulators
+with [`accumulate`](#accumulate) and verifying the result once is cheaper than
+verifying each separately.
+
+```compact
+circuit verifyAccumulator(acc: Accumulator): [];
 ```
 
 ### `merkleTreePathRoot`
@@ -936,9 +1344,19 @@ The coin sent to the current contract, and any change, are received by this
 circuit, so [`receiveShielded`](#receiveshielded) must not be called on them.
 A call can spend a given coin once: spending it a second time fails.
 
+#### When compiling for ledger 9
+
 ```compact
 circuit sendShielded(input: QualifiedShieldedCoinInfo, recipient: Either<ZswapCoinPublicKey, ContractAddress>, value: Uint<128>): ShieldedSendResult;
 ```
+
+#### When compiling for ledger 10
+
+```compact
+circuit sendShielded(input: ShieldedCoinInfo, recipient: Either<ZswapCoinPublicKey, ContractAddress>, value: Uint<128>): ShieldedSendResult;
+```
+
+The input is a coin the contract owns, whether an earlier transaction created it or this one does.
 
 ### `sendImmediateShielded`
 
@@ -948,10 +1366,14 @@ Like [`sendShielded`](#sendshielded), but for coins created within this transact
 circuit sendImmediateShielded(input: ShieldedCoinInfo, target: Either<ZswapCoinPublicKey, ContractAddress>, value: Uint<128>): ShieldedSendResult;
 ```
 
+**This circuit is not available when compiling for ledger 10 (`--feature-ledger-10`).**
+
 ### `mergeCoin`
 
 Takes two coins stored on the ledger, and combines them into one.  The two
 coins must be different: merging a coin with itself fails.
+
+#### When compiling for ledger 9
 
 ```compact
 circuit mergeCoin(
@@ -959,6 +1381,17 @@ circuit mergeCoin(
   b: QualifiedShieldedCoinInfo
 ): ShieldedCoinInfo;
 ```
+
+#### When compiling for ledger 10
+
+```compact
+circuit mergeCoin(
+  a: ShieldedCoinInfo,
+  b: ShieldedCoinInfo
+): ShieldedCoinInfo;
+```
+
+Either coin may be one an earlier transaction created or one this transaction creates.
 
 ### `mergeCoinImmediate`
 
@@ -971,6 +1404,8 @@ circuit mergeCoinImmediate(
   b: ShieldedCoinInfo
 ): ShieldedCoinInfo;
 ```
+
+**This circuit is not available when compiling for ledger 10 (`--feature-ledger-10`).**
 
 ### `ownPublicKey`
 
@@ -994,8 +1429,16 @@ Should typically not be called manually, prefer [`sendShielded`](#sendshielded) 
 Like `transientCommit`, this function does not itself disclose its argument, so
 passing witness-derived data to it does not require a `disclose` wrapper.
 
+#### When compiling for ledger 9
+
 ```compact
 witness createZswapInput(coin: QualifiedShieldedCoinInfo): [];
+```
+
+#### When compiling for ledger 10
+
+```compact
+witness createZswapInput(coin: ShieldedCoinInfo): [];
 ```
 
 ### `createZswapOutput`
@@ -1126,23 +1569,25 @@ circuit blockTimeLte(time: Uint<64>): Boolean;
 
 ### `serialize<T, #N>`
 
-Returns a byte vector of length `N` holding the byte encoding of a value of type `T`,
-optionally followed by zeros.
+Returns a byte vector of length `N` holding the serialized value of `value`:
+two version bytes (`[0x0, 0x0]` for serialization format 0.0),
+then the raw serialized representation, then zeros.
 
 The encoding is canonical: for each type `T` and length `N` that `serialize` accepts,
 every value has exactly one encoding, and `serialize` always produces it.
 Two values of such a type are equal if and only if their same-length encodings are equal.
 
-`T` can be any type other than those containing contract types, `Opaque` types, or curve point types.
-`N` must be at least the serialized size of `T`, which is determined by `T` alone;
-otherwise the program is rejected at compile time.
+`T` can be any type other than those containing contract types, `Opaque` types, curve point types,
+or [`Accumulator`](#accumulator).
+The serialized size of `T` is two version bytes plus the size of its raw serialized representation,
+and is determined by `T` alone.
+`N` must be at least the serialized size of `T`; otherwise the program is rejected at compile time.
 If `N` is larger than the serialized size of `T`, the remaining bytes are zero.
-The serialized size of each standard library event type is given in its description.
 
-This is the same encoding that `emit` uses for event payloads, without any padding.
-The encoding is not versioned and may change between Compact releases,
-so bytes produced by `serialize` may not be accepted by `deserialize`
-in a program compiled with a different compiler version.
+The encoding is versioned.  Format 0.0 will not change; a later format will use different version bytes,
+which `deserialize` in a program compiled for format 0.0 will reject rather than misreading.
+
+An event's payload is the raw serialized representation, without version bytes or padding.
 
 ```compact
 circuit serialize<T, #N> (value: T): Bytes<N>;
@@ -1150,18 +1595,21 @@ circuit serialize<T, #N> (value: T): Bytes<N>;
 
 ### `deserialize<T, #N>`
 
-Reconstructs a value of type `T` from a byte vector of length `N` holding its byte encoding,
+Reconstructs a value of type `T` from a byte vector of length `N` holding its serialized value
+(two version bytes, then its raw serialized representation),
 optionally followed by arbitrary bytes.
 
 `T` and `N` are subject to the same requirements as for `serialize`.
 If `N` is larger than the serialized size of `T`, the remaining bytes are ignored and need not be zero.
-Deserialization fails at run time if the bytes do not encode a value of type `T`:
+Deserialization fails at run time if the first two bytes are not the version bytes of `T`
+(`[0x0, 0x0]` for serialization format 0.0),
+or if the remaining bytes do not encode a value of type `T`:
 for example, a `Boolean` encoded as a byte other than 0 or 1,
 a `Field` or unsigned integer greater than the maximum value of its type,
 or an enumeration index that is out of range.
 
-For the foreign field types, an encoded integer that is not less than the field's order
-is reduced modulo the order.
+For `JubjubScalar` and the foreign field types,
+an encoded integer that is not less than the field's order is reduced modulo the order.
 As a result, different byte vectors can deserialize to the same value.
 Code that hashes, signs, or compares serialized bytes it has received
 should use the deserialized value, or its canonical encoding produced by `serialize`,
