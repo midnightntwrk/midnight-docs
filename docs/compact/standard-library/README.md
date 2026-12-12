@@ -17,7 +17,7 @@ Key parts of the API are:
   - [`UserAddress`](exports.md#useraddress)
 - Coin management data types:
   - [`ShieldedCoinInfo`](exports.md#shieldedcoininfo)
-  - [`QualifiedShieldedCoinInfo`](exports.md#qualifiedshieldedcoininfo)
+  - [`QualifiedShieldedCoinInfo`](exports.md#qualifiedshieldedcoininfo), available only when compiling for ledger 9
   - [`ShieldedSendResult`](exports.md#shieldedsendresult)
 - Common functions:
   - [`some`](exports.md#some)
@@ -44,6 +44,16 @@ Key parts of the API are:
   - [`Secp256k1Scalar`](exports.md#secp256k1scalar)
   - [`secp256k1PointX`](exports.md#secp256k1pointx)
   - [`secp256k1PointY`](exports.md#secp256k1pointy)
+  - [`Secp256r1Point`](exports.md#secp256r1point)
+  - [`Secp256r1Base`](exports.md#secp256r1base)
+  - [`Secp256r1Scalar`](exports.md#secp256r1scalar)
+  - [`secp256r1PointX`](exports.md#secp256r1pointx)
+  - [`secp256r1PointY`](exports.md#secp256r1pointy)
+  - [`Curve25519Point`](exports.md#curve25519point)
+  - [`Curve25519Base`](exports.md#curve25519base)
+  - [`Curve25519Scalar`](exports.md#curve25519scalar)
+  - [`curve25519PointX`](exports.md#curve25519pointx)
+  - [`curve25519PointY`](exports.md#curve25519pointy)
   - [`ecAdd`](exports.md#ecadd)
   - [`ecNeg`](exports.md#ecneg)
   - [`ecMul`](exports.md#ecmul)
@@ -65,9 +75,9 @@ Key parts of the API are:
   - [`evolveNonce`](exports.md#evolvenonce)
   - [`receiveShielded`](exports.md#receiveshielded)
   - [`sendShielded`](exports.md#sendshielded)
-  - [`sendImmediateShielded`](exports.md#sendimmediateshielded)
+  - [`sendImmediateShielded`](exports.md#sendimmediateshielded), available only when compiling for ledger 9
   - [`mergeCoin`](exports.md#mergecoin)
-  - [`mergeCoinImmediate`](exports.md#mergecoinimmediate)
+  - [`mergeCoinImmediate`](exports.md#mergecoinimmediate), available only when compiling for ledger 9
   - [`shieldedBurnAddress`](exports.md#shieldedburnaddress)
   - [`mintUnshieldedToken`](exports.md#mintunshieldedtoken)
   - [`sendUnshielded`](exports.md#sendunshielded)
@@ -88,6 +98,17 @@ Key parts of the API are:
   - [`Secp256k1EcdsaSignature`](exports.md#secp256k1ecdsasignature)
   - [`secp256k1EcdsaVerify`](exports.md#secp256k1ecdsaverify)
   - [`secp256k1EthereumAddress`](exports.md#secp256k1ethereumaddress)
+  - [`Secp256r1EcdsaSignature`](exports.md#secp256r1ecdsasignature)
+  - [`secp256r1EcdsaVerify`](exports.md#secp256r1ecdsaverify)
+  - [`Ed25519Signature`](exports.md#ed25519signature)
+  - [`ed25519Verify`](exports.md#ed25519verify)
+- In-circuit proof verification type and functions, available only when compiling for
+  ledger 10 (`--feature-ledger-10`):
+  - [`Accumulator`](exports.md#accumulator)
+  - [`verifyProof`](exports.md#verifyproof)
+  - [`prepareVerification`](exports.md#prepareverification)
+  - [`accumulate`](exports.md#accumulate)
+  - [`verifyAccumulator`](exports.md#verifyaccumulator)
 - Ledger fields:
   - [`kernel`](exports.md#kernel) -- see [Ledger data types](../reference/ledger-adt.mdx)
     for its operations

@@ -1,8 +1,8 @@
-[**@midnight-ntwrk/compact-runtime v0.22.0**](../README.md)
+[**@midnightntwrk/compact-runtime-v1 v0.23.0-rc.0**](../README.md)
 
 ***
 
-[@midnight-ntwrk/compact-runtime](../globals.md) / CircuitContext
+[@midnightntwrk/compact-runtime-v1](../globals.md) / CircuitContext
 
 # Interface: CircuitContext\<PS\>
 
@@ -100,6 +100,17 @@ gasLimit?: RunningCost;
 ```
 
 The gas limit for this circuit.
+
+***
+
+### moduleProvider?
+
+```ts
+moduleProvider?: ContractModuleProvider;
+```
+
+The [ContractModuleProvider](ContractModuleProvider.md). Absent unless the execution can make cross-contract calls;
+reaching [crossContractCall](../functions/crossContractCall.md) without one is a `ModuleProviderAbsent` failure.
 
 ***
 

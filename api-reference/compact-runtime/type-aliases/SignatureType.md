@@ -1,8 +1,8 @@
-[**@midnight-ntwrk/compact-runtime v0.22.0**](../README.md)
+[**@midnightntwrk/compact-runtime-v1 v0.23.0-rc.0**](../README.md)
 
 ***
 
-[@midnight-ntwrk/compact-runtime](../globals.md) / SignatureType
+[@midnightntwrk/compact-runtime-v1](../globals.md) / SignatureType
 
 # Type Alias: SignatureType
 
@@ -28,6 +28,24 @@ type SignatureType =
 }
   | {
   tag: "Secp256k1Point";
+}
+  | {
+  tag: "Secp256r1Base";
+}
+  | {
+  tag: "Secp256r1Scalar";
+}
+  | {
+  tag: "Secp256r1Point";
+}
+  | {
+  tag: "Curve25519Base";
+}
+  | {
+  tag: "Curve25519Scalar";
+}
+  | {
+  tag: "Curve25519Point";
 }
   | {
   maxval: string;
@@ -142,6 +160,66 @@ A Compact type as it appears in a circuit signature: a static description, compa
 ```ts
 {
   tag: "Secp256k1Point";
+}
+```
+
+***
+
+### Type Literal
+
+```ts
+{
+  tag: "Secp256r1Base";
+}
+```
+
+***
+
+### Type Literal
+
+```ts
+{
+  tag: "Secp256r1Scalar";
+}
+```
+
+***
+
+### Type Literal
+
+```ts
+{
+  tag: "Secp256r1Point";
+}
+```
+
+***
+
+### Type Literal
+
+```ts
+{
+  tag: "Curve25519Base";
+}
+```
+
+***
+
+### Type Literal
+
+```ts
+{
+  tag: "Curve25519Scalar";
+}
+```
+
+***
+
+### Type Literal
+
+```ts
+{
+  tag: "Curve25519Point";
 }
 ```
 
