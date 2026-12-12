@@ -10,11 +10,10 @@ const plugin = process.argv[2] || "main";
 const cfg = {
   main:  { dir: "docs",     sidebar: "./sidebars.main.js" },
   compact:{ dir: "compact",  sidebar: "./sidebars.compact.js" },
-  academy:{ dir: "academy",  sidebar: "./sidebars.academy.js" },
 }[plugin];
 
 if (!cfg) {
-  console.error("Usage: node scripts/checkSidebarIds.mjs [main|compact|academy]");
+  console.error("Usage: node scripts/checkSidebarIds.mjs [main|compact]");
   process.exit(1);
 }
 
