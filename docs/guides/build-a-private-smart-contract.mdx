@@ -10,11 +10,7 @@ keywords: [private smart contract, confidential smart contract, privacy-preservi
 tags: [midnight, compact, privacy, smart contract, zero-knowledge, guides]
 ---
 
-import Ledger8Banner from '@site/docs/_partials/_ledger8-banner.mdx';
-
 # How to build a private smart contract on Midnight
-
-<Ledger8Banner />
 
 A private smart contract keeps its inputs and state confidential while the network can still verify that every rule was followed. On Midnight, you write the contract in Compact, sensitive data stays on the user's device, and the network receives only a zero-knowledge proof plus the values your contract deliberately makes public. By the end of this guide, you have a compiled contract with private inputs, tested on a local devnet.
 
@@ -78,11 +74,11 @@ You need the Compact toolchain, Node.js, and Docker. The starter repository from
 
 1. Follow [Install the toolchain](../getting-started/installation) to install:
 
-   - The Compact CLI and compiler, version 0.31.1. The [compatibility matrix](../relnotes/support-matrix) lists the version that each network supports.
+   - The Compact CLI and compiler, version 0.37.0. The [compatibility matrix](../relnotes/support-matrix) lists the version that each network supports.
    - Docker, which runs the proof server and the local network.
    - The Compact VS Code extension, for syntax highlighting.
 
-2. Install [Node.js](https://nodejs.org/) version 22 or later. The starter repository uses Yarn. If the `yarn` command is missing, run `corepack enable`, which ships with Node.js 22 and 24.
+2. Install [Node.js](https://nodejs.org/) 22 (22.22 or later) or 24. The starter repository's dependencies don't install on earlier Node.js 22 releases or on Node.js 23. The repository uses Yarn. If the `yarn` command is missing, run `corepack enable`, which ships with Node.js 22 and 24.
 
 3. Clone the starter repository and install its dependencies:
 
@@ -94,6 +90,22 @@ You need the Compact toolchain, Node.js, and Docker. The starter repository from
 
    Run every later command from the `example-hello-world` directory.
 
+4. Move the starter to Midnight.js 6.0.0. The starter still pins Midnight.js 5.0.0, which cannot run a contract compiled with toolchain 0.37.0: its tests stop with `Version mismatch: compiled code expects 0.22.0, runtime is 0.21.0`. Swap its Midnight.js, testkit-js, and wallet SDK packages for the versions the compatibility matrix lists, which live under the `@midnightntwrk` scope, then point the starter's own imports at that scope:
+
+   ```bash
+   yarn remove @midnight-ntwrk/midnight-js-protocol @midnight-ntwrk/midnight-js-contracts \
+     @midnight-ntwrk/midnight-js-http-client-proof-provider @midnight-ntwrk/midnight-js-indexer-public-data-provider \
+     @midnight-ntwrk/midnight-js-level-private-state-provider @midnight-ntwrk/midnight-js-node-zk-config-provider \
+     @midnight-ntwrk/testkit-js @midnight-ntwrk/wallet-sdk
+   yarn add @midnightntwrk/midnight-js-protocol@6.0.0 @midnightntwrk/midnight-js-types@6.0.0 @midnightntwrk/midnight-js-contracts@6.0.0 \
+     @midnightntwrk/midnight-js-http-client-proof-provider@6.0.0 @midnightntwrk/midnight-js-indexer-public-data-provider@6.0.0 \
+     @midnightntwrk/midnight-js-level-private-state-provider@6.0.0 @midnightntwrk/midnight-js-node-zk-config-provider@6.0.0 \
+     @midnightntwrk/testkit-js@6.0.0 @midnightntwrk/wallet-sdk@2.0.1
+   perl -pi -e 's#\@midnight-ntwrk/(midnight-js-|testkit-js)#\@midnightntwrk/$1#g' src/*.ts src/test/*.ts scripts/*.ts contracts/index.ts
+   ```
+
+   The Compact runtime keeps its `@midnight-ntwrk/compact-runtime` name, because compiled contracts import it under that name, and Midnight.js 6.0.0 brings in version 0.22.0. Skip this step once the starter's `package.json` lists `@midnightntwrk/midnight-js-contracts` at 6.0.0.
+
 ### Verification
 
 Confirm the compiler version:
@@ -103,7 +115,17 @@ compact compile --version
 ```
 
 ```text
-0.31.1
+0.37.0 (60d8bf030 2026-12-01)
+```
+
+Confirm that the project has one copy of the Compact runtime, at 0.22.0:
+
+```bash
+yarn list --pattern @midnight-ntwrk/compact-runtime
+```
+
+```text
+└─ @midnight-ntwrk/compact-runtime@0.22.0
 ```
 
 {/* _mod-docs-content-type: REFERENCE */}
@@ -128,7 +150,7 @@ The example in this guide is a private bid contract. A bidder places a bid that 
 Start from the public baseline. This is the contract from [Hello world](../getting-started/hello-world):
 
 ```compact
-pragma language_version 0.23;
+pragma language_version 0.29;
 
 export ledger message: Opaque<"string">;
 
@@ -144,7 +166,7 @@ Create `contracts/private-bid.compact` and build it up in order. Add each block 
 1. Declare the language version, import the standard library, and declare the public state with `export ledger`:
 
    ```compact title="contracts/private-bid.compact"
-   pragma language_version 0.23;
+   pragma language_version 0.29;
 
    import CompactStandardLibrary;
 
@@ -231,7 +253,7 @@ Both keep data off-chain. The contract reads the secret key through a witness be
 <summary>Full contract</summary>
 
 ```compact title="contracts/private-bid.compact"
-pragma language_version 0.23;
+pragma language_version 0.29;
 
 import CompactStandardLibrary;
 
@@ -317,8 +339,8 @@ The compiler reports both circuits:
 
 ```text
 Compiling 2 circuits:
-  circuit "placeBid" (k=14, rows=10227)
-  circuit "revealBid" (k=14, rows=10200)
+  circuit "placeBid" (k=14, rows=9614)
+  circuit "revealBid" (k=14, rows=9611)
 Overall progress [====================] 2/2
 ```
 
@@ -369,7 +391,7 @@ The starter repository runs a local devnet in Docker: a Midnight node, an indexe
 2. Point the project at the new contract. Replace the contents of `contracts/index.ts`:
 
    ```typescript title="contracts/index.ts"
-   import { CompiledContract } from '@midnight-ntwrk/midnight-js-protocol/compact-js';
+   import { CompiledContract } from '@midnightntwrk/midnight-js-protocol/v9/compact-js';
    import path from 'node:path';
 
    export {
@@ -467,24 +489,23 @@ The starter repository runs a local devnet in Docker: a Midnight node, an indexe
 
    ```typescript title="src/test/private-bid.test.ts"
    import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-   import { WebSocket } from 'ws';
-   import { setNetworkId } from '@midnight-ntwrk/midnight-js-network-id';
    import {
      deployContract,
      submitCallTx,
-   } from '@midnight-ntwrk/midnight-js-contracts';
-   import type { ContractAddress } from '@midnight-ntwrk/midnight-js-protocol/compact-runtime';
+   } from '@midnightntwrk/midnight-js-contracts';
+   import { ContractState, type ContractAddress } from '@midnightntwrk/midnight-js-protocol/v9/compact-runtime';
    import {
      type EnvironmentConfiguration,
      waitForFunds,
-   } from '@midnight-ntwrk/testkit-js';
+   } from '@midnightntwrk/testkit-js';
    import pino from 'pino';
 
    import { getConfig } from '../config.js';
    import {
-     MidnightWalletProvider,
+     type MidnightWalletProvider,
      syncWallet,
      type WalletSecret,
+     buildWallet,
    } from '../wallet.js';
    import { buildProviders, type HelloWorldProviders } from '../providers.js';
    import { randomBytes } from 'node:crypto';
@@ -494,10 +515,6 @@ The starter repository runs a local devnet in Docker: a Midnight node, an indexe
      zkConfigPath,
      type PrivateBidPrivateState,
    } from '../../contracts/index.js';
-
-   // Required for GraphQL subscriptions in Node.js
-   // @ts-expect-error WebSocket global assignment for apollo
-   globalThis.WebSocket = WebSocket;
 
    process.on('unhandledRejection', (reason, promise) => {
      console.error('UNHANDLED REJECTION:', reason);
@@ -564,14 +581,12 @@ The starter repository runs a local devnet in Docker: a Midnight node, an indexe
      );
 
      async function queryLedger(p: HelloWorldProviders) {
-       const state = await p.publicDataProvider.queryContractState(contractAddress);
-       expect(state).not.toBeNull();
-       return ledger(state!.data);
+       const read = await p.publicDataProvider.queryContractState(contractAddress);
+       expect(read).not.toBeNull();
+       return ledger(read!.contractState.deserialize({ v9: ContractState }).data);
      }
 
      beforeAll(async () => {
-       setNetworkId(config.networkId);
-
        const envConfig: EnvironmentConfiguration = {
          walletNetworkId: config.networkId,
          networkId: config.networkId,
@@ -583,8 +598,9 @@ The starter repository runs a local devnet in Docker: a Midnight node, an indexe
          proofServer: config.proofServer,
        };
 
-       wallet = await MidnightWalletProvider.build(logger, envConfig, secret);
-       await wallet.start();
+       wallet = await buildWallet(logger, envConfig, secret);
+       // false: skip testkit's built-in funds wait (hard-coded 90 s sync timeout); syncWallet below waits as long as needed.
+       await wallet.start(false);
        await syncWallet(logger, wallet.wallet, syncTimeoutMs);
 
        if (isRemote) {
@@ -700,14 +716,14 @@ The starter repository runs a local devnet in Docker: a Midnight node, an indexe
 The run ends with all five tests passing:
 
 ```text
-[14:42:34.953] INFO (81529): Providers initialized on 'local'. Ready to test!
-[14:42:57.063] INFO (81529): Contract deployed at: f57d950b4ead7c06194fb09699ee173e31155d56efc0eb5fc43ffdebbde06cf3
-[14:43:21.080] INFO (81529): Bidder key:  0cb7214533e92fd1c358ea86176e3ac1048354d4314fb992f0498fba1313f432
-[14:43:21.080] INFO (81529): Commitment:  1cebbecc9f752886923cbcfef116a04703182ffa1337cb7ca6ed906e5a03e0b0
- ✓ src/test/private-bid.test.ts (5 tests) 69514ms
-     ✓ Deploys the contract with a public minimum bid  22119ms
-     ✓ Places a bid without putting the amount on the ledger  23938ms
-     ✓ Reveals the bid when the bidder chooses to  22685ms
+[09:43:41.267] INFO (72505): Providers initialized on 'local'. Ready to test!
+[09:44:03.865] INFO (72505): Contract deployed at: dd994d0758ccdd6f668e1c1316d52fac881af0327bf0ce3ae542f53207b0b007
+[09:44:26.104] INFO (72505): Bidder key:  f0272c3f64caac93d04434bd946c5603401e98fa80b538d212f5503b51ed7ca6
+[09:44:26.104] INFO (72505): Commitment:  19ebc85ace204b3046ceddb34c4ed0e8ce8bfb8346f8f549f53a50e0265a081e
+ ✓ src/test/private-bid.test.ts (5 tests) 99510ms
+     ✓ Deploys the contract with a public minimum bid  22656ms
+     ✓ Places a bid without putting the amount on the ledger  22101ms
+     ✓ Reveals the bid when the bidder chooses to  24446ms
 
  Test Files  1 passed (1)
       Tests  5 passed (5)
@@ -734,6 +750,12 @@ yarn env:down
 ## Step 6: Deploy to Preprod
 
 Preprod is a public Midnight test network. The contract and the test code do not change. Only the network configuration and the wallet do, and the proof server still runs on your machine.
+
+:::warning The starter's Preprod endpoints are retired
+
+The starter repository still points at `indexer.preprod.midnight.network` and `rpc.preprod.midnight.network`. Both were retired on 9 October 2026, when Preprod moved to Blockfrost, so `yarn test:preprod` retries for up to an hour and then ends in `Wallet sync timeout`. Until the starter moves to Blockfrost, run this contract on Preprod from the [private-bid example](https://github.com/midnightntwrk/midnight-examples/tree/main/examples/private-bid), following [Promoting a deployment to Preprod](./deploy-and-operate#promoting-a-deployment-to-preprod). You can also run the same tests on Preview, where the starter's endpoints still work: copy `.env.preview.example` to `.env.preview`, set the secret of a wallet you funded at the [Preview faucet](https://midnight-tmnight-preview.nethermind.dev/), and run `yarn test:preview` in place of steps 2 and 4.
+
+:::
 
 1. Fund a wallet on the Preprod network with tNIGHT and register it for DUST generation, in the Lace wallet or with the wallet SDK. [Funding a wallet](./acquire-tokens) covers both paths.
 
