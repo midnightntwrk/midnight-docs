@@ -43,7 +43,7 @@ const releases = [
   {
     version: '4.4.0',
     status: 'UNSUPPORTED',
-    note: 'Superseded by 4.4.101. Pins release-candidate dependencies (node 2.1.0-rc.4, ledger 9.1.0.0-rc.5), so deploy 4.4.101 instead. Kept as the record of changes from 4.3.800.',
+    note: 'Superseded by 4.4.101. Pins release-candidate dependencies (node 2.1.0-rc.4, ledger 9.1.0.0-rc.5), and lacks the security fixes in 4.4.101, so deploy 4.4.101 instead. Kept as the record of changes from 4.3.800.',
     date: '10 November 2026',
     summary: 'Ledger 9 and node 2.x support, indexing across a ledger 8 to 9 hard fork, and beta bridge and contract event APIs. Requires a re-index from genesis when upgrading from 4.3.',
     details: [
@@ -495,7 +495,8 @@ const sortedVersions = releases
 const versions = ['All', ...sortedVersions];
 
 // Extract unique statuses and keep "All" at the top
-const sortedStatuses = ['All', ...new Set(releases.map(release => release.status))];
+const STATUS_ORDER = ['LATEST', 'SUPPORTED', 'UNSUPPORTED', 'DEPRECATED'];
+const sortedStatuses = ['All', ...STATUS_ORDER.filter(status => releases.some(release => release.status === status))];
 
 // Open on the release marked LATEST. Without one, open on the highest version.
 const latestRelease = releases.find(release => release.status === 'LATEST');
