@@ -13,7 +13,10 @@
 // lags). This script doesn't decide which side is right. It reports every
 // difference so a person can.
 //
-// The examples only target Preview and Preprod, so Mainnet isn't compared.
+// Every network is compared. midnight-examples' sync-docs-matrix workflow writes
+// the client pins into all three columns, so a hand edit or a failed sync in any
+// column shows up here. The node and indexer aren't compared: toolchain.json pins
+// the images for the examples' local devnet, not what each network runs.
 //
 // When there's drift, the script keeps one open issue (title below) up to
 // date with the current table. When the drift clears, it closes that issue.
@@ -32,21 +35,28 @@ const EXAMPLES_REPO = 'midnightntwrk/midnight-examples';
 const TOKEN = process.env.GITHUB_TOKEN;
 const DRY_RUN = process.env.DRY_RUN === '1';
 const MATRIX = 'docs/relnotes/support-matrix.json';
-const NETWORKS = ['preview', 'preprod'];
+const NETWORKS = ['preview', 'preprod', 'mainnet'];
 const ISSUE_TITLE = 'Support matrix drift: midnight-examples pins differ';
 
-// Matrix component name -> path into midnight-examples toolchain.json.
+// Matrix component name -> how to read its pin from midnight-examples toolchain.json.
+const at = (...keys) => (pins) => keys.reduce((o, k) => (o == null ? undefined : o[k]), pins);
+
+// The on-chain runtime override carries its major version in the package name
+// (@midnightntwrk/onchain-runtime-v4), so look up whichever one is there.
+const onchainRuntime = (pins) => {
+  const key = Object.keys(pins.overrides ?? {}).find((k) => /^@midnightntwrk\/onchain-runtime-v\d+$/.test(k));
+  return key ? pins.overrides[key] : undefined;
+};
+
 const MAP = [
-  ['Node (Midnight)', ['images', 'midnightntwrk/midnight-node']],
-  ['Compact devtools', ['compact', 'cli']],
-  ['Compact toolchain', ['compact', 'compiler']],
-  ['On-chain runtime', ['overrides', '@midnightntwrk/onchain-runtime-v4']],
-  ['Wallet SDK', ['npm', 'wallet-sdk']],
-  ['Midnight.js', ['npm', 'midnight-js']],
-  ['testkit-js', ['npm', 'testkit-js']],
-  ['DApp Connector API', ['npm', 'dapp-connector-api']],
-  ['Midnight Indexer', ['images', 'midnightntwrk/indexer-standalone']],
-  ['Proof server', ['images', 'midnightntwrk/proof-server']],
+  ['Compact devtools', at('compact', 'cli')],
+  ['Compact toolchain', at('compact', 'compiler')],
+  ['On-chain runtime', onchainRuntime],
+  ['Wallet SDK', at('npm', 'wallet-sdk')],
+  ['Midnight.js', at('npm', 'midnight-js')],
+  ['testkit-js', at('npm', 'testkit-js')],
+  ['DApp Connector API', at('npm', 'dapp-connector-api')],
+  ['Proof server', at('images', 'midnightntwrk/proof-server')],
 ];
 
 async function gh(path, init = {}) {
@@ -67,13 +77,11 @@ async function loadToolchain() {
   return JSON.parse(Buffer.from(file.content, 'base64').toString('utf8'));
 }
 
-const dig = (obj, keys) => keys.reduce((o, k) => (o == null ? undefined : o[k]), obj);
-
 export function findDrift(matrix, pins) {
   const rows = [];
-  for (const [component, path] of MAP) {
+  for (const [component, read] of MAP) {
     const entry = matrix.components.find((c) => c.component === component);
-    const pinned = dig(pins, path);
+    const pinned = read(pins);
     if (!entry || pinned == null) {
       rows.push({ component, network: '-', docs: entry ? 'present' : 'missing', examples: pinned ?? 'missing', note: 'not compared' });
       continue;
@@ -104,7 +112,7 @@ async function main() {
 
   const summary = rows.length
     ? `${rows.length} difference(s) between [${MATRIX}](https://github.com/${DOCS_REPO}/blob/main/${MATRIX}) and [midnight-examples toolchain.json](${source}):\n\n${table(rows)}`
-    : 'The support matrix matches the midnight-examples pins for Preview and Preprod.';
+    : 'The support matrix matches the midnight-examples pins on Preview, Preprod, and Mainnet.';
   console.log(summary);
   if (process.env.GITHUB_STEP_SUMMARY && existsSync(process.env.GITHUB_STEP_SUMMARY)) {
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Support matrix drift\n\n${summary}\n`);
