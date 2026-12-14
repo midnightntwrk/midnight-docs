@@ -139,6 +139,111 @@ console.log('New counter value:', state.counter);
 
 For a complete walkthrough of importing the generated module, writing witnesses, calling circuits, and running tests, see [Using Compact contracts from JavaScript](./compact-javascript-runtime).
 
+{/* _mod-docs-content-type: PROCEDURE */}
+## Verifying an off-chain computation with a witness
+
+A witness can return any value, so the circuit must check the answer before it uses it. Compact has no division operator, so a contract can compute a division off-chain in a witness and check the result in the circuit. The steps below use the `divide` circuit from the calculator example in midnight-examples.
+
+### Prerequisites
+
+- A clone of [midnight-examples](https://github.com/midnightntwrk/midnight-examples).
+- Node.js 22 or later.
+
+### Procedure
+
+1. Declare the witness, and check its result in the circuit before you store it:
+
+   {/* Excerpt of midnight-examples/examples/calculator/contract/calculator.compact (main). The add, subtract, multiply, and square circuits are left out. */}
+   ```compact
+   pragma language_version 0.29;
+
+   export ledger result: Uint<16>;
+
+   // declare an off-chain function expected to divide two numbers
+   witness divMod(num1: Uint<16>, num2: Uint<16>): [Uint<16>, Uint<16>];
+
+   // enforce correct logic on-chain for off-chain logic in divMod
+   export circuit divide(num1: Uint<16>, num2: Uint<16>): [] {
+       const [quo, rem] = divMod(num1, num2);
+       assert(rem < num2 && quo * num2 + rem == num1, "incorrect division");
+       // `quo` comes from the divMod witness; storing it in the public ledger is a
+       // disclosure that must be declared explicitly. Writing state (rather than
+       // just returning) makes this a proof-generating, on-chain circuit like the
+       // other operations.
+       result = disclose(quo);
+   }
+   ```
+
+   The `assert` checks both parts of the answer. `quo * num2 + rem == num1` confirms that the quotient and remainder rebuild the original number. `rem < num2` keeps the remainder in range. Without it, the wrong answer `[2, 7]` for 17 divided by 5 would pass, because 2 × 5 + 7 = 17.
+
+2. Implement the witness in TypeScript. It does the division and returns the private state unchanged with the result. The calculator keeps no private state, so the private-state type is empty:
+
+   {/* Excerpt of midnight-examples/examples/calculator/contract/witnesses.ts (main), without the license header and the comments above the import and the private-state type. */}
+   ```typescript title="witnesses.ts"
+   import { type Ledger } from './managed/calculator/contract/index.js';
+   import { type WitnessContext } from '@midnightntwrk/midnight-js-protocol/v9/compact-runtime';
+
+   export type CalculatorPrivateState = Record<string, never>;
+
+   export const createCalculatorPrivateState = (): CalculatorPrivateState => ({});
+
+   // Signature matches the generated `Witnesses` type:
+   //   divMod(ctx, num1, num2): [PS, [bigint, bigint]]
+   // Uint<16> maps to bigint; the Compact tuple [Uint<16>, Uint<16>] maps to
+   // [bigint, bigint]. Witnesses return [nextPrivateState, returnValue].
+   export const witnesses = {
+     divMod: (
+       { privateState }: WitnessContext<Ledger, CalculatorPrivateState>,
+       num1: bigint,
+       num2: bigint,
+     ): [CalculatorPrivateState, [bigint, bigint]] => {
+       const quotient = num1 / num2;
+       const remainder = num1 % num2;
+       return [privateState, [quotient, remainder]];
+     },
+   };
+   ```
+
+   :::tip[See the full example]
+   [examples/calculator](https://github.com/midnightntwrk/midnight-examples/tree/main/examples/calculator) in midnight-examples has the complete contract, witnesses, and tests.
+   :::
+
+### Verification
+
+Run the example's in-memory tests. They run the compiled circuits with the Compact runtime, with no network and no proofs. The test `rejects a witness that lies about the division` swaps in a witness that returns `[4, 0]` for `divide(17, 5)`. The call fails with `failed assert: incorrect division`, and `result` stays at 0.
+
+1. Install the dependencies from the root of your midnight-examples clone:
+
+   ```bash
+   npm install
+   ```
+
+2. Compile the contract and run the tests:
+
+   ```bash
+   cd examples/calculator
+   npm run compile:fast
+   npm run test:sim -- --reporter=verbose
+   ```
+
+The output lists five passing tests, including the lying witness:
+
+```text
+ ✓ src/test/calculator.sim.test.ts > calculator (in memory) > starts at zero 23ms
+ ✓ src/test/calculator.sim.test.ts > calculator (in memory) > adds, subtracts, multiplies and squares 18ms
+ ✓ src/test/calculator.sim.test.ts > calculator (in memory) > divides through the divMod witness 9ms
+ ✓ src/test/calculator.sim.test.ts > calculator (in memory) > rejects a witness that lies about the division 2ms
+ ✓ src/test/calculator.sim.test.ts > calculator (in memory) > rejects results that overflow Uint<16> 1ms
+
+ Test Files  1 passed (1)
+      Tests  5 passed (5)
+```
+
+### Additional resources
+
+- [Validating inputs before computing](./security-best-practices#validating-inputs-before-computing) covers asserting your own preconditions in a circuit.
+- [ZK Loan smart contract](/tutorials/zk-loan/smart-contract) checks a signature on witness data inside the circuit, for when a check on the value alone is not enough.
+
 ## Troubleshooting and best practices
 
 When working with witnesses, you might encounter a few common pitfalls.
@@ -190,5 +295,6 @@ const witnesses = {
 - Learn more about [Compact types](../compact/reference/compact-reference#compact-types) and [declaring witnesses](../compact/reference/compact-reference#declaring-witnesses-for-private-state-management) in the Compact reference.
 - Explore [Using Compact contracts from JavaScript](./compact-javascript-runtime) for the full generated-module API.
 - Harden contracts that consume witness data with [Security and best practices](./security-best-practices).
+- See witnesses in a full DApp in the [ZK Loan tutorial](/tutorials/zk-loan), where a borrower proves they qualify for a loan without revealing their credit data.
 - When you are ready for a network, [Deploy and operate a contract](./deploy-and-operate) covers providers, deployment, and maintenance.
 - To see why the constructor wraps the stored hash in `disclose()`, [How to build a private smart contract](./build-a-private-smart-contract) walks through the privacy boundary end to end.
