@@ -1,4 +1,4 @@
-[**@midnight-ntwrk/compact-runtime v0.21.0**](../README.md)
+[**@midnight-ntwrk/compact-runtime v0.22.0**](../README.md)
 
 ***
 
@@ -23,7 +23,7 @@ something different from what was asked for; this says something we can't read a
 ### argumentIndex?
 
 ```ts
-readonly optional argumentIndex: number;
+readonly argumentIndex?: number;
 ```
 
 ***

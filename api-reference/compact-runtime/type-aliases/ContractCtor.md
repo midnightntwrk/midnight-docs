@@ -1,13 +1,13 @@
-[**@midnight-ntwrk/compact-runtime v0.21.0**](../README.md)
+[**@midnight-ntwrk/compact-runtime v0.22.0**](../README.md)
 
 ***
 
 [@midnight-ntwrk/compact-runtime](../globals.md) / ContractCtor
 
-# Type Alias: ContractCtor()
+# Type Alias: ContractCtor
 
 ```ts
-type ContractCtor = (witnesses) => ContractInstance;
+type ContractCtor = new (witnesses) => ContractInstance;
 ```
 
 A generated module's `Contract` constructor. `witnesses` is `any` because a generated `Contract`

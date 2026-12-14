@@ -1,4 +1,4 @@
-[**@midnight-ntwrk/compact-runtime v0.21.0**](../README.md)
+[**@midnight-ntwrk/compact-runtime v0.22.0**](../README.md)
 
 ***
 
@@ -24,7 +24,7 @@ Compiler internal for asserting an object is non-nullable.
 
 ### t
 
-`T` | `undefined`
+`T` \| `undefined`
 
 ### name
 

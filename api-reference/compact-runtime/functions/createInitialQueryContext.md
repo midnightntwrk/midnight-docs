@@ -1,4 +1,4 @@
-[**@midnight-ntwrk/compact-runtime v0.21.0**](../README.md)
+[**@midnight-ntwrk/compact-runtime v0.22.0**](../README.md)
 
 ***
 
@@ -12,7 +12,8 @@ function createInitialQueryContext(
    contractAddress, 
    time, 
    parentBlockHash?, 
-   caller?): QueryContext;
+   caller?
+): QueryContext;
 ```
 
 **`Internal`**
@@ -21,7 +22,9 @@ function createInitialQueryContext(
 
 ### contractState
 
-[`ContractState`](../classes/ContractState.md) | [`StateValue`](../classes/StateValue.md) | [`ChargedState`](../classes/ChargedState.md)
+  \| [`ContractState`](../classes/ContractState.md)
+  \| [`StateValue`](../classes/StateValue.md)
+  \| [`ChargedState`](../classes/ChargedState.md)
 
 ### contractAddress
 
