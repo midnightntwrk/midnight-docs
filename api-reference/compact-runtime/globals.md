@@ -1,8 +1,8 @@
-[**@midnight-ntwrk/compact-runtime v0.21.0**](README.md)
+[**@midnight-ntwrk/compact-runtime v0.22.0**](README.md)
 
 ***
 
-# @midnight-ntwrk/compact-runtime v0.21.0
+# @midnight-ntwrk/compact-runtime v0.22.0
 
 ## Classes
 
@@ -147,6 +147,7 @@
 - [asVerifierKeyHash](functions/asVerifierKeyHash.md)
 - [bigIntModFr](functions/bigIntModFr.md)
 - [bigIntToValue](functions/bigIntToValue.md)
+- [canonicalContractAddress](functions/canonicalContractAddress.md)
 - [checkRuntimeVersion](functions/checkRuntimeVersion.md)
 - [communicationCommitment](functions/communicationCommitment.md)
 - [communicationCommitmentRandomness](functions/communicationCommitmentRandomness.md)
