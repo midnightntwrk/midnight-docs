@@ -1,0 +1,339 @@
+---
+SPDX-License-Identifier: Apache-2.0
+copyright: This file is part of midnight-docs. Copyright (C) Midnight Foundation. Licensed under the Apache License, Version 2.0 (the "License"); You may not use this file except in compliance with the License. You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2.0 Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations under the License.
+title: Midnight Indexer v4.4.0 release notes
+displayed_sidebar: sidebar
+description: Release notes for Midnight Indexer v4.4.0, superseded by v4.4.101. Lists every change from 4.3.800, including ledger 9 support and a full re-index.
+toc_max_heading_level: 2
+---
+
+* **Version**: v4.4.0
+* **Date**: November 10, 2026
+* **Paired node**: 2.1.0-rc.4
+* **Paired ledger**: 9.1.0.0-rc.5 (ledger 9), 8.1.2 (ledger 8)
+* **Environment**: devnet and qanet. Public networks run [4.4.101](/relnotes/midnight-indexer/midnight-indexer-4-4-101).
+
+---
+
+:::warning[Superseded by 4.4.101]
+Don't deploy 4.4.0. Deploy [4.4.101](/relnotes/midnight-indexer/midnight-indexer-4-4-101) instead. Version 4.4.0 pins release-candidate dependencies: node `2.1.0-rc.4` and ledger 9 `9.1.0.0-rc.5`. Version 4.4.101 replaces them with node `2.1.101` and ledger 9 `9.1.0.1`.
+
+This page is the record of what changed from 4.3.800 to 4.4.0. The upstream 4.4.101 release notes on GitHub cover only the changes since `4.4.0-rc.6`.
+:::
+
+:::caution[Re-index rules]
+- **From any 4.3 release, including 4.3.800**: re-index from genesis. Wipe the indexer database and the ledger database together. Contract state is now stored as ledger-arena keys, and you can't convert the stored blobs. If you mount your own `config.yaml`, also make the config changes under [Breaking changes](#breaking-changes).
+- **From `4.4.0-rc.6`**: no re-index. This release adds no migration and no GraphQL schema change. Only the image runtime base changes.
+- **From `4.4.0-rc.5`**: no re-index, unless an earlier release has already indexed a ledger 8 to 9 hard fork.
+- **From `4.4.0-rc.3` or earlier**: re-index from genesis. Contract state moved into the ledger arena in `4.4.0-rc.4`.
+:::
+
+---
+
+## High-level summary
+
+This release adds ledger 9 and node 2.x support. It indexes the chain across a ledger 8 to 9 hard fork and translates contract state at the fork. It adds beta APIs for bridge events, public contract events, and contract queries. Contract state now lives in the ledger arena, and the ledger database is garbage collected.
+
+The release also fixes indexing halts and several bugs that affected wallets. The images move to a new runtime base that fixes high-severity vulnerabilities in apt and zlib.
+
+Upgrading from 4.3 needs a re-index from genesis and config changes. See [Breaking changes](#breaking-changes).
+
+The release is a minor version. The major version tracks GraphQL API v4, so breaking changes ship in minor releases.
+
+---
+
+## Audience
+
+This release note is relevant for:
+
+- Operators who run the indexer on the 4.4 line
+- Wallet and DApp developers who use the indexer GraphQL API
+
+The 4.4 line indexes ledger 8 and the ledger 8 to 9 hard fork. If you run the ledger-8-only 4.3 line, follow the 4.3 releases instead.
+
+---
+
+## Dependencies
+
+- Supports node versions `0.22.0`, `1.0.300`, `2.0.0-rc.4`, and `2.1.0-rc.4`.
+- Uses ledger 8 `8.1.2` and ledger 9 `9.1.0.0-rc.5`.
+- Adds these migrations since 4.3.800: postgres `004`, `005`, `006`, `008`, `009`, and `010`, and sqlite `006`, `007`, `008`, `010`, `011`, and `012`. They run automatically at startup.
+- The GraphQL schema changes are additive since 4.3.800. The one exception is the beta `dustGenerations` subscription, whose arguments changed. See [Breaking changes](#breaking-changes).
+
+**Downstream impact**: Clients of the beta `dustGenerations` subscription must move to its new arguments. Clients that decode contract `state` must decode it by `stateAt.protocolVersion`.
+
+---
+
+## Tested-with versions
+
+These are build pins. QA has not verified them.
+
+| Component | Tested-with version |
+| --- | --- |
+| Midnight node | [`2.1.0-rc.4`](https://github.com/midnightntwrk/midnight-node/releases/tag/node-2.1.0-rc.4) |
+| Midnight ledger 9 | `crate-ledger-9.1.0.0-rc.5`, at [commit 6abe9b16](https://github.com/midnightntwrk/midnight-ledger/commit/6abe9b16f1a2a9965a3317729cd72fd1f7fbfc03) |
+| Midnight ledger 8 | [`8.1.2`](https://crates.io/crates/midnight-ledger/8.1.2) from crates.io |
+
+---
+
+## Deployment information
+
+- **Upgrade scope**: binary only. The indexer has no on-chain runtime. Replace the five images.
+- **Reset required**: No from `4.4.0-rc.6`. No from `4.4.0-rc.5`, unless an earlier release has already indexed a ledger 8 to 9 hard fork. Yes from any 4.3 release and from `4.4.0-rc.3` or earlier. In that case, wipe the indexer database and the ledger database together and re-index from genesis.
+- **Governance action required**: Not applicable.
+- **Downtime and coordination**: While a re-index runs, the API serves incomplete data until it reaches the chain tip. Plan the upgrade window for a full re-index. Migrations run at startup in whichever component starts first. Upgrade chain-indexer before indexer-api.
+
+---
+
+## Artifacts
+
+Multi-arch (`linux/amd64`, `linux/arm64`) images, also published to `ghcr.io/midnightntwrk` at the same digests:
+
+- `midnightntwrk/chain-indexer:4.4.0`: `sha256:cfac8f20c7bb3a89686351baf085baf72f0b6f86e0701da23dad09b5926e50b6`
+- `midnightntwrk/indexer-api:4.4.0`: `sha256:af138cb20887ce0d9aedeaa6960d94ab0d63fb6f820f7ecdc5f6bc54e12437e1`
+- `midnightntwrk/wallet-indexer:4.4.0`: `sha256:4f587cae177e458ff911d02eecc18269592da0ee175f38b5dc5baffb86eee905`
+- `midnightntwrk/indexer-standalone:4.4.0`: `sha256:be7247a138cc9d0ff113142b979cf67128bfa2b8f920fd33d186d0fc3943f588`
+- `midnightntwrk/spo-indexer:4.4.0`: `sha256:a9f6fec278808a7af4211eb8ca634896fa9570cc368eb904966de21c4390797d`
+
+The `latest` tag stays on 4.4.101.
+
+Each image carries a provenance attestation that records the `release` build profile. To check one:
+
+```sh
+docker buildx imagetools inspect midnightntwrk/indexer-api:4.4.0 \
+  --format '{{json .Provenance}}' | grep 'build-arg:PROFILE'
+```
+
+Each binary embeds its dependency list through `cargo auditable`, and each image carries an SPDX SBOM. To list the Rust crates it records:
+
+```sh
+docker buildx imagetools inspect midnightntwrk/indexer-api:4.4.0 \
+  --format '{{json .SBOM}}' | grep -o 'pkg:cargo/[^"]*' | sort -u
+```
+
+---
+
+## What changed
+
+- Adds ledger 9 and node 2.x support alongside ledger 8 (#1232).
+- Indexes a ledger 8 to 9 hard fork and translates the ledger state at the fork block (#1395).
+- Follows the node through the DUST reset at a ledger 8 to 9 hard fork (#1444).
+- Serves contracts untouched since a ledger 8 to 9 hard fork in the post-fork encoding, with a new `stateAt` field. See [Breaking changes](#breaking-changes) (#1654).
+- Stores contract state as ledger-arena keys instead of blobs. See [Breaking changes](#breaking-changes) (#1386).
+- Garbage collects the ledger database and keeps a window of recent ledger states (#1308).
+- Runs chain-indexer garbage collection every 500 blocks while catching up (#1623).
+- Beta: adds Cardano-to-Midnight bridge events, claims, queries, and subscriptions (#1102).
+- Beta: adds public contract events and contract-to-contract call queries (#1185).
+- Stores block DUST Merkle roots per block. Before, every block returned the tip root (#1267).
+- Beta: `dustGenerations` syncs from a block-hash snapshot. See [Breaking changes](#breaking-changes) (#1291).
+- Adds `protocolVersion` to progress updates (#1463).
+- Derives block authors from BABE pre-runtime digests once the consensus-engine pallet is present (#1321).
+- Supports the node 2.1.0 runtime with `pallet_session` (#1333).
+- Security: runtime API and storage calls at a runtime upgrade's enactment block used the wrong runtime version (#1346).
+- Fixes fee prices that drifted from the node after the first contract call and halted a network's transactions (#1443).
+- Scopes `registeredForDustGeneration` to the current DUST epoch (#1476).
+- Records transactions the node refused at dispatch as failed. Failed transactions report zero fees (#1653).
+- Keeps viewing keys and session IDs out of traces and logs in plaintext (#1667).
+- Prunes idle session quota buckets (#1668).
+- Stops `dustGenerationMerkleTreeUpdate` from serving a stale DUST generation leaf (#1672).
+- Registers NATS subscriptions before stored items replay (#1674).
+- Stops standalone mode from panicking on the first bridge event (#1496).
+- Stops the `shieldedTransactions` subscription from repeating one transaction forever (#1681).
+- Stops DUST and shielded nullifier lookups from omitting spends for prefixes that end in `ff` (#1729).
+- Accepts a lowercase `0x` prefix in SPO lookups (#1720).
+- Supports node 2.0.0-rc.4 (#1517) and node 2.1.0-rc.4, with ledger 9.1.0.0-rc.5 and 8.1.2 (#1505).
+- Embeds dependency lists with `cargo auditable` in image builds and attaches an SBOM (#1711).
+- With tracing turned on, an OTLP endpoint without a scheme stops the indexer at startup. See [Breaking changes](#breaking-changes) (#1714).
+- Moves to Rust toolchain 1.98.1 (#1709).
+- Security: moves the image runtime base to the 2026-11-04 `debian:trixie-slim`, whose apt fixes a high-severity vulnerability (#1750).
+- Security: installs the trixie-security `zlib1g` in the images. This fixes two high-severity vulnerabilities that the base image still carries (#1763).
+- Includes the fixes shipped in 4.3.800, except node 1.0.400 and ledger 8.1.3.
+
+---
+
+## New features
+
+### Ledger 9 and the ledger 8 to 9 hard fork
+
+The indexer picks the ledger version for each block from the protocol version. It indexes ledger 9 transactions end to end (#1232). At a ledger 8 to 9 hard fork, it translates the ledger state, validates the node's on-chain migration, and follows the DUST reset (#1395).
+
+### Bridge events (beta)
+
+The indexer reads the Cardano-to-Midnight bridge pallet events and user claims. It serves them through `bridgeEvents`, `bridgeBalance`, `bridgeDeposits`, `bridgeReserveInflows`, `bridgeTreasuryInflows`, and `bridgePoolSummary` (#1102).
+
+### Public contract events and contract queries (beta)
+
+The indexer decodes, stores, and serves public contract events through `contractEvents`. It also adds `contract`, `contractZswapState`, and contract-centric queries for contract-to-contract calls (#1185).
+
+### Contract state anchor
+
+`Contract` and every `ContractAction` gain `stateAt`. This field is a `BlockReference` with `height`, `hash`, and `protocolVersion`. It names the block at which `state` last changed (#1654).
+
+### Per-block DUST Merkle roots
+
+The indexer computes `Block.dustCommitmentMerkleTreeRoot` and `Block.dustGenerationMerkleTreeRoot` for each block during indexing. Both fields are now beta. Blocks indexed before migration postgres `004` or sqlite `006` keep null roots until a re-index (#1267).
+
+### Protocol version on progress updates
+
+The progress variants of the wallet subscriptions carry `protocolVersion`. A wallet learns the chain's protocol version without a transaction (#1463).
+
+### BABE block authors
+
+The indexer reads block authors from BABE pre-runtime digests as well as Aura. This applies only when the runtime exposes the consensus-engine API (#1321).
+
+---
+
+## New features requiring configuration updates
+
+None beyond the required config keys under [Breaking changes](#breaking-changes).
+
+---
+
+## Improvements
+
+### Ledger database garbage collection
+
+The ledger database now removes orphaned nodes instead of growing without limit. It keeps the states of the newest `ledger_state_retention` blocks loadable. The default is 1000 (#1308).
+
+While catching up, garbage collection runs every 500 blocks instead of every 25. A qanet sync to block 120,000 ran at 32.8 blocks per second instead of 6.9 (#1623).
+
+---
+
+## Deprecations
+
+None.
+
+---
+
+## Breaking changes
+
+### Contract state as ledger-arena keys
+
+**What changed**: Contract state is stored as ledger-arena keys instead of a serialized blob per action. On Preprod, the blobs held hundreds of gigabytes of duplicated state (#1386).
+
+**What breaks**: A database indexed by a 4.3 release, or by `4.4.0-rc.3` or earlier, can't be converted to the new layout. The arena nodes the blobs would point at were already garbage collected.
+
+**Required action**: Before you start this release, wipe the indexer database and the ledger database together and re-index from genesis.
+
+### Post-fork contract state and `contractActions` replay
+
+**What changed**: At a ledger 8 to 9 hard fork, the chain-indexer records the translated state of every contract. The contract actions subscription then re-emits the latest action of each untouched contract with its translated state.
+
+**What breaks**: Three client behaviors change:
+
+- A `contractActions` subscription with no contract action at or after its offset replays nothing. Before, it replayed the address's whole history.
+- `state` can be in a newer encoding than `transaction.protocolVersion`.
+- A re-emitted item keeps the original `transaction`, and its `stateAt` names the fork block.
+
+**Required action**: Subscribers should subscribe from height 0 for a contract's full history. Decode `state` by `stateAt.protocolVersion`, and remove duplicates by `stateAt`.
+
+This full-history subscription reads the state anchor:
+
+```graphql
+subscription {
+  contractActions(address: "<address>", offset: { height: 0 }) {
+    state
+    stateAt { height hash protocolVersion }
+    transaction { block { hash } }
+  }
+}
+```
+
+### `dustGenerations` arguments (beta)
+
+**What changed**: `dustGenerations(dustAddress, startIndex, endIndex)` becomes `dustGenerations(dustAddress, blockHash, dtimeCutoffHeight)`. The subscription emits one snapshot at `blockHash` and then completes (#1291).
+
+**What breaks**: Clients that call the beta subscription with `startIndex` and `endIndex`.
+
+**Required action**: Wallet integrators should subscribe with a recent `blockHash`. To move forward, subscribe again at a newer block hash.
+
+### Required config keys
+
+**What changed**: chain-indexer requires `gc_bound`, `gc_interval`, `arena_metrics_interval`, and `ledger_state_retention` under `application`. indexer-api requires `infra.api.contract_state_cache` and `infra.api.subscription.contract_events`.
+
+**What breaks**: A deployment that mounts its own `config.yaml` without these keys fails to start. If you upgrade from 4.3.7 or earlier, the `progress_cache` block and the `cache_max_nodes` rename from 4.3.800 also apply. See the [4.3.800 release notes](/relnotes/midnight-indexer/midnight-indexer-4-3-800).
+
+**Required action**: Before you start this release, add the keys with the shipped defaults:
+
+```yaml
+application:
+  gc_bound: "200ms"
+  gc_interval: 25
+  gc_catch_up_interval: 500
+  arena_metrics_interval: 0
+  ledger_state_retention: 1000
+infra:
+  api:
+    contract_state_cache:
+      max_capacity: "512MiB"
+      time_to_idle: "10m"
+      max_concurrent_loads: 6
+    subscription:
+      contract_events:
+        batch_size: 20
+```
+
+### OTLP endpoint scheme
+
+**What changed**: `opentelemetry-otlp` 0.33 rejects an OTLP endpoint without a scheme.
+
+**What breaks**: With tracing turned on, an OTLP endpoint without a scheme stops the indexer at startup.
+
+**Required action**: Before you start this release, give `APP__TELEMETRY__TRACING__OTLP_EXPORTER_ENDPOINT` an `http://` scheme. The shipped configs use `http://localhost:4317`:
+
+```sh
+APP__TELEMETRY__TRACING__OTLP_EXPORTER_ENDPOINT=http://localhost:4317
+```
+
+---
+
+## Known issues
+
+### crypto-bigint advisory RUSTSEC-2026-0387 ignored
+
+`cargo deny` ignores RUSTSEC-2026-0387 in `crypto-bigint` 0.5.5. The crate arrives through `k256` and `p256` 0.13 in the midnight-ledger and midnight-zk crates.
+
+**Workaround**: None in the indexer. The fix needs those crates to move to `k256` and `p256` 0.14.
+
+### Scanners report crates not in the binary
+
+On stable Cargo, `cargo auditable` also lists optional crates that the build never turns on. Image scanners may report advisories for `quinn-proto`, `rkyv`, `rsa`, and `ruzstd` (#1711).
+
+**Workaround**: None.
+
+---
+
+## Links and references
+
+- **GitHub release**: [v4.4.0 on GitHub](https://github.com/midnightntwrk/midnight-indexer/releases/tag/v4.4.0)
+- **Superseded by**: [Midnight Indexer v4.4.101 release notes](/relnotes/midnight-indexer/midnight-indexer-4-4-101)
+- **PRs**: [Changes from v4.3.800 to v4.4.0](https://github.com/midnightntwrk/midnight-indexer/compare/v4.3.800...v4.4.0)
+- **Engineering docs**: [README at v4.4.0](https://github.com/midnightntwrk/midnight-indexer/blob/v4.4.0/README.md)
+- **Migration guide**: [Re-indexing guide at v4.4.0](https://github.com/midnightntwrk/midnight-indexer/blob/v4.4.0/docs/re-indexing.md)
+- **Security advisories**: [CVE-2026-109518](https://www.cve.org/CVERecord?id=CVE-2026-109518), [CVE-2026-85091](https://www.cve.org/CVERecord?id=CVE-2026-85091), [CVE-2026-76844](https://www.cve.org/CVERecord?id=CVE-2026-76844)
+- **Known issues board**: [Open critical and high-priority issues](https://github.com/midnightntwrk/midnight-indexer/issues?q=is%3Aopen+label%3Apriority%3Acritical%2Cpriority%3Ahigh)
+- **Public schema**: [GraphQL schema v4 at v4.4.0](https://github.com/midnightntwrk/midnight-indexer/blob/v4.4.0/indexer-api/graphql/schema-v4.graphql)
+- **API documentation**: [API v4 documentation at v4.4.0](https://github.com/midnightntwrk/midnight-indexer/blob/v4.4.0/docs/api/v4/api-documentation.md)
+
+---
+
+## Fixed defect list
+
+The following defects were fixed between 4.3.800 and 4.4.0.
+
+| Defect number | Description |
+| --- | --- |
+| PR #1346 | At a runtime upgrade's enactment block, runtime API and storage calls used a version fixed for the whole block instead of the runtime in effect. |
+| PR #1443 | The indexer added up block fullness from the stateful transaction cost, while the node uses the stateless one. After the first contract call, its fee prices and DUST commitments drifted from the node's. |
+| PR #1476 | `registeredForDustGeneration` answered `true` after a DUST-wiping hard fork. This told holders they didn't need to register again when they did. |
+| PR #1653 | Transactions the node refused at dispatch were stored as successful, with fees paid and UTXOs kept. Wallets showed NIGHT and DUST that didn't exist on chain. |
+| PR #1667 | Viewing keys and session IDs could reach trace spans and logs in plaintext. |
+| PR #1668 | The `shieldedTransactions` quota map grew for the lifetime of the process, one bucket per submitted 32-byte value. |
+| PR #1672 | `dustGenerationMerkleTreeUpdate` served a DUST generation leaf from an older ledger state after a NIGHT spend. |
+| PR #1674 | API subscriptions that replay stored items missed messages published during the replay. |
+| PR #1496 | Standalone mode panicked on the first block that carried a bridge event. |
+| PR #1681 | The `shieldedTransactions` subscription could repeat a transaction that adds no zswap commitment forever and never reach live updates. |
+| PR #1729 | DUST and shielded nullifier lookups omitted spends for prefixes that end in `ff`, so a wallet could try to reuse a spent coin. |
+| PR #1720 | SPO lookups returned `null` for an ID with a lowercase `0x` prefix. |
+| PR #1750 | The image runtime base shipped apt 3.0.3, which is vulnerable to CVE-2026-109518 (High). The 2026-11-04 `debian:trixie-slim` ships apt 3.0.4. |
+| PR #1763 | The base image's `zlib1g` was vulnerable to CVE-2026-85091 and CVE-2026-76844 (High). The images install `zlib1g` `1:1.3.dfsg+really1.3.1-1+deb13u1` from trixie-security. |
