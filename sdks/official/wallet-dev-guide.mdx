@@ -11,11 +11,8 @@ id: wallet-developer-guide
 
 import Tabs from '@theme/Tabs';
 import TabItem from '@theme/TabItem';
-import Ledger8Banner from '@site/docs/_partials/_ledger8-banner.mdx';
 
 # Midnight wallet SDK
-
-<Ledger8Banner />
 
 The Midnight wallet SDK provides a comprehensive TypeScript implementation for managing wallets on the Midnight Network. 
 It supports the three-token system that powers Midnight:
@@ -24,7 +21,7 @@ It supports the three-token system that powers Midnight:
 - **Shielded tokens**: Shielded tokens with zero-knowledge proofs
 - **DUST**: DUST for transaction fees
 
-This guide covers how to use the wallet SDK to manage wallets on the Midnight Network.
+This guide covers how to use the wallet SDK to manage wallets on the Midnight Network. The examples use Wallet SDK 2.0.1, the version in the [support matrix](../../relnotes/support-matrix). It runs ledger 9, which Mainnet, Preview, and Preprod all run.
 
 :::tip[Building a wallet?]
 If you're building a wallet product, such as a browser extension or a mobile wallet, see [Build a Midnight wallet](/sdks/official/build-a-wallet). It covers what your wallet owns around the SDK, and how to implement the wallet side of the DApp Connector API.
@@ -50,31 +47,29 @@ For complete package details, see the [wallet SDK release notes](../../relnotes/
 
 ## Installation
 
-The wallet SDK ships as one barrel package, `@midnightntwrk/wallet-sdk`, which re-exports every sub-package listed above. Install it together with the ledger package:
+The wallet SDK ships as one barrel package, `@midnightntwrk/wallet-sdk`, which re-exports every sub-package listed above. It also re-exports the ledger at the `@midnightntwrk/wallet-sdk/ledger/v9` subpath, so you don't need to install a ledger package for the examples on this page.
 
 <Tabs>
   <TabItem value="npm">
     ```bash
-    npm install @midnightntwrk/wallet-sdk@VERSION @midnight-ntwrk/ledger-v8
+    npm install @midnightntwrk/wallet-sdk@2.0.1
     ```
   </TabItem>
   <TabItem value="yarn">
     ```bash
-    yarn add @midnightntwrk/wallet-sdk@VERSION @midnight-ntwrk/ledger-v8
+    yarn add @midnightntwrk/wallet-sdk@2.0.1
     ```
   </TabItem>
 </Tabs>
 
-Replace `VERSION` with the wallet SDK version in the [release compatibility matrix](../../relnotes/support-matrix).
+Check the wallet SDK version in the [release compatibility matrix](../../relnotes/support-matrix) before you upgrade.
 
 :::note
 The matrix lists the version of the barrel package. The sub-packages have their own version lines, so do not install a sub-package at the barrel version. Install a sub-package individually only if you need to pin it, and take its version from the [wallet SDK release notes](../../relnotes/wallet/).
 :::
 
 :::note npm scopes
-The wallet SDK packages resolve under two npm scopes: `@midnightntwrk` (no hyphen) is the current one, and `@midnight-ntwrk` is deprecated for these packages. Keep `@midnight-ntwrk/ledger-v8` and the Midnight.js packages on the hyphenated scope. The wallet SDK version in the matrix depends on the ledger under that name, and Midnight.js ships only under `@midnight-ntwrk`.
-
-Use `@midnight-ntwrk` for the wallet SDK only in a project that uses testkit-js 4.x, which depends on that scope. Adding `@midnightntwrk/wallet-sdk` next to it installs the wallet SDK twice. Pin exact versions there, because `latest` on that scope still points at an older release.
+The wallet SDK packages use the `@midnightntwrk` npm scope, with no hyphen. Midnight.js 6, testkit-js 6, the ledger 9 packages, and the DApp Connector API 4.1.0 use the same scope. Don't add the deprecated wallet SDK packages under the older `@midnight-ntwrk` scope next to `@midnightntwrk/wallet-sdk`, or npm installs the wallet SDK twice.
 :::
 
 ## Wallet architecture
@@ -117,9 +112,10 @@ Path components:
 
 - `account`: Account index, typically 0 for the first account
 - `role`: Wallet type identifier that determines the key's purpose:
-  - `0` (Roles.NightExternal): Unshielded operations
-  - `2` (Roles.Dust): DUST token operations
-  - `3` (Roles.Zswap): Shielded operations
+  - `0` (`Roles.NightExternal`): Unshielded operations, with a Schnorr key
+  - `2` (`Roles.Dust`): DUST operations
+  - `3` (`Roles.Zswap`): Shielded operations
+  - `4` (`Roles.EcdsaUnshielded`): Unshielded operations with an ECDSA key, from ledger 9
 - `index`: Address index, typically 0 for the primary address
 
 ### Derive keys from a seed
@@ -127,9 +123,8 @@ Path components:
 This example shows how to derive all three key types (unshielded, shielded, and DUST) from a single master seed. The function handles edge cases where key derivation might fail and automatically retries with the next index as specified in the BIP-44 standard.
 
 ```typescript
-import * as ledger from '@midnight-ntwrk/ledger-v8';
-import type { Role } from '@midnightntwrk/wallet-sdk-hd';
-import { AccountKey, HDWallet, Roles } from '@midnightntwrk/wallet-sdk-hd';
+import { type AccountKey, HDWallet, type Role, Roles } from '@midnightntwrk/wallet-sdk';
+import * as ledger from '@midnightntwrk/wallet-sdk/ledger/v9';
 import { Buffer } from 'buffer';
 
 function deriveRoleKey(accountKey: AccountKey, role: Role, addressIndex: number = 0): Buffer {
@@ -164,6 +159,9 @@ function deriveAllKeys(seed: Uint8Array) {
   };
 }
 ```
+
+The key objects, such as `ZswapSecretKeys`, belong to one ledger version. The seeds don't: every ledger version derives the same keys from the same seed. That's why the wallet starts from the seeds, as [Initialize the wallet](#initialize-the-wallet) shows.
+
 ### Example usage
 
 This example shows how to derive all three key types (unshielded, shielded, and DUST) from a single master seed.
@@ -185,22 +183,26 @@ console.log('DUST seed:', derivedKeys.dust.seed.toString('hex'));
 ```
 
 :::warning Security
-Always clear the HD wallet after key derivation to avoid keeping the seed in memory longer than necessary.
+Always clear the HD wallet after key derivation to avoid keeping the seed in memory longer than necessary. `clear()` wipes the root key. It doesn't clear the derived keys or the seed bytes you passed in.
 :::
 
 ## Initialize the wallet
 
-The `WalletFacade` provides a unified interface for all wallet operations. Initialize it with configuration and wallet-specific secret keys.
+The `WalletFacade` provides a unified interface for all wallet operations. Initialize it with a configuration and the seeds of the three wallets.
 
 ### Configuration
 
-Before initializing the wallet, create a configuration object that specifies network endpoints, cost parameters, and transaction history storage. The configuration differs depending on whether you connect to the Preprod testnet or a local undeployed development network. Blockfrost serves the Preprod indexer and node RPC, so the Preprod configuration reads a **Midnight Preprod** project token from `BLOCKFROST_PROJECT_ID`; see [Getting a Blockfrost project token](/guides/networks-and-environments#getting-a-blockfrost-project-token).
+Before initializing the wallet, create a configuration object that specifies network endpoints, the proof server, cost parameters, and transaction history storage. The configuration differs depending on whether you connect to the Preprod testnet or a local undeployed development network. Blockfrost serves the Preprod indexer and node RPC, so the Preprod configuration reads a **Midnight Preprod** project token from `BLOCKFROST_PROJECT_ID`; see [Getting a Blockfrost project token](/guides/networks-and-environments#getting-a-blockfrost-project-token).
 
 <Tabs>
   <TabItem value="preprod" label="Preprod">
 ```typescript
-import { type DefaultConfiguration, WalletEntrySchema, mergeWalletEntries } from '@midnightntwrk/wallet-sdk-facade';
-import { InMemoryTransactionHistoryStorage } from '@midnightntwrk/wallet-sdk-abstractions';
+import {
+  type DefaultConfiguration,
+  InMemoryTransactionHistoryStorage,
+  WalletEntrySchema,
+  mergeWalletEntries,
+} from '@midnightntwrk/wallet-sdk';
 
 // The Preprod indexer and node RPC are served by Blockfrost and need a project token.
 const projectId = process.env.BLOCKFROST_PROJECT_ID?.trim();
@@ -224,8 +226,12 @@ const configuration: DefaultConfiguration = {
   </TabItem>
   <TabItem value="undeployed" label="Undeployed">
 ```typescript
-import { type DefaultConfiguration, WalletEntrySchema, mergeWalletEntries } from '@midnightntwrk/wallet-sdk-facade';
-import { InMemoryTransactionHistoryStorage } from '@midnightntwrk/wallet-sdk-abstractions';
+import {
+  type DefaultConfiguration,
+  InMemoryTransactionHistoryStorage,
+  WalletEntrySchema,
+  mergeWalletEntries,
+} from '@midnightntwrk/wallet-sdk';
 
 const INDEXER_PORT = Number.parseInt(process.env['INDEXER_PORT'] ?? '8088', 10);
 const NODE_PORT = Number.parseInt(process.env['NODE_PORT'] ?? '9944', 10);
@@ -246,54 +252,48 @@ const configuration: DefaultConfiguration = {
   },
   txHistoryStorage: new InMemoryTransactionHistoryStorage(WalletEntrySchema, mergeWalletEntries),
 };
-
 ```
 </TabItem>
 </Tabs>
 
+`provingServerUrl` names one proof server for every ledger version. Use proof server 9.0.2, the proof server for ledger 9. To prove somewhere else, such as in WebAssembly, see [Use alternative proving](#use-alternative-proving).
+
 ### Complete initialization
 
-This example demonstrates the complete wallet initialization process, including key derivation, keystore creation, and starting all three wallet types. The initialization pattern ensures proper key management and wallet setup before network synchronization begins.
+This example demonstrates the complete wallet initialization process: deriving the three wallet seeds, creating the keystore that signs unshielded transactions, and starting all three wallet types. `WalletSeeds.fromMasterSeed` derives the same seeds as the `deriveAllKeys` function above, for account `0` and address index `0`.
 
 ```typescript
-import * as ledger from '@midnight-ntwrk/ledger-v8';
-import { DustWallet } from '@midnightntwrk/wallet-sdk-dust-wallet';
-import { WalletFacade } from '@midnightntwrk/wallet-sdk-facade';
-import { ShieldedWallet } from '@midnightntwrk/wallet-sdk-shielded';
 import {
   createKeystore,
+  DustWallet,
   PublicKey,
+  ShieldedWallet,
   UnshieldedWallet,
-} from '@midnightntwrk/wallet-sdk-unshielded-wallet';
+  WalletFacade,
+  WalletSeeds,
+} from '@midnightntwrk/wallet-sdk';
 
-async function initWallet(seed: Buffer) {
-  // Derive keys
-  const derivedKeys = deriveAllKeys(seed);
+async function initWallet(masterSeed: Uint8Array) {
+  // One master seed gives the seeds of the three wallets.
+  const seeds = WalletSeeds.fromMasterSeed(masterSeed);
 
   const unshieldedKeystore = createKeystore(
-    derivedKeys.unshielded,
+    { kind: 'schnorr', secret: seeds.unshielded },
     configuration.networkId
   );
 
   // Initialize wallet facade
   const wallet = await WalletFacade.init({
     configuration,
-    shielded: (config) =>
-      ShieldedWallet(config).startWithSecretKeys(derivedKeys.shielded.keys),
+    shielded: (config) => ShieldedWallet(config).startWithSeed(seeds.shielded),
     unshielded: (config) =>
-      UnshieldedWallet(config).startWithPublicKey(
-        PublicKey.fromKeyStore(unshieldedKeystore)
-      ),
-    dust: (config) =>
-      DustWallet(config).startWithSecretKey(
-        derivedKeys.dust.key,
-        ledger.LedgerParameters.initialParameters().dust
-      ),
+      UnshieldedWallet(config).startWithPublicKey(PublicKey.fromKeyStore(unshieldedKeystore)),
+    dust: (config) => DustWallet(config).startWithSeed(seeds.dust),
   });
 
-  await wallet.start(derivedKeys.shielded.keys, derivedKeys.dust.key);
+  await wallet.start(seeds);
 
-  return { wallet, derivedKeys, unshieldedKeystore };
+  return { wallet, seeds, unshieldedKeystore };
 }
 ```
 
@@ -305,11 +305,9 @@ The wallet exposes an observable state that updates as the blockchain synchroniz
 
 ### Access wallet state
 
-The wallet provides methods to access both the current state snapshot and subscribe to state changes over time. Use `waitForSyncedState()` to wait until the wallet finishes its initial synchronization with the blockchain before performing operations.
+The wallet provides methods to access both the current state snapshot and subscribe to state changes over time. Use `waitForSyncedState()` to wait until the wallet finishes its initial synchronization with the blockchain before performing operations. The wallet counts as synced only once it has checked the indexer's position against the node's finalized head.
 
 ```typescript
-import * as rx from 'rxjs';
-
 // Wait for initial sync
 const syncedState = await wallet.waitForSyncedState();
 
@@ -363,19 +361,19 @@ Encoding converts raw public keys and addresses into human-readable Bech32m form
 
 ```typescript
 import {
-  MidnightBech32m,
-  UnshieldedAddress,
-  ShieldedAddress,
   DustAddress,
+  MidnightBech32m,
+  ShieldedAddress,
   ShieldedCoinPublicKey,
   ShieldedEncryptionPublicKey,
-} from '@midnightntwrk/wallet-sdk-address-format';
-import * as ledger from '@midnight-ntwrk/ledger-v8';
+  UnshieldedAddress,
+} from '@midnightntwrk/wallet-sdk';
+import * as ledger from '@midnightntwrk/wallet-sdk/ledger/v9';
 
 const networkId = 'preprod';
 
-// Encode unshielded address
-const verifyingKey = ledger.signatureVerifyingKey(unshieldedSecretKey.toString('hex'));
+// Encode unshielded address. Ledger 9 keys carry their signature scheme.
+const verifyingKey = ledger.signatureVerifyingKey({ tag: 'schnorr', value: unshieldedSecretKey.toString('hex') });
 const unshieldedAddress = new UnshieldedAddress(
   Buffer.from(ledger.addressFromKey(verifyingKey), 'hex')
 );
@@ -395,6 +393,8 @@ const dustAddress = new DustAddress(dustSecretKey.publicKey);
 const dustBech32m = MidnightBech32m.encode(networkId, dustAddress).toString();
 ```
 
+An address belongs to the seed, not to the ledger version. Ledger 8 derives the same keys from the same seeds, so an address stays valid across the ledger 9 upgrade.
+
 ### Decode addresses
 
 Decoding converts Bech32m-formatted addresses back into their raw byte representations. This is necessary when you need to extract the underlying public keys or address bytes for cryptographic operations, transaction building, or verification. The decode process validates the address format and network identifier.
@@ -409,22 +409,18 @@ const parsedShielded = MidnightBech32m.parse(shieldedBech32m);
 const decodedShielded = parsedShielded.decode(ShieldedAddress, networkId);
 ```
 
-:::note[Parsing shielded addresses]
-With `@scure/base` 2.4.0 or later, `MidnightBech32m.parse` rejects shielded addresses, because they are longer than the decoder's default limit of 90 characters. Pin `@scure/base` to 2.3.0 for `@midnightntwrk/wallet-sdk-address-format` with the npm override in the [Build a Midnight wallet prerequisites](/sdks/official/build-a-wallet#prerequisites). [midnight-wallet issue 842](https://github.com/midnightntwrk/midnight-wallet/issues/842) tracks the fix.
-:::
-
 For complete address examples, see the [addresses snippet](https://github.com/midnightntwrk/midnight-wallet/blob/main/packages/docs-snippets/src/snippets/addresses.no-net.ts).
 
 ## Make transfers
 
-The wallet provides high-level methods for transferring tokens. The following examples assume you have initialized the wallet and derived the necessary keys as shown in the [Initialize the wallet](#initialize-the-wallet) section.
+The wallet provides high-level methods for transferring tokens. The following examples assume you have initialized the wallet as shown in the [Initialize the wallet](#initialize-the-wallet) section. The wallet derives its keys from the seeds you pass to `start`, so none of the methods below take secret keys.
 
 ### Unshielded transfers
 
 Unshielded transfers move NIGHT or other unshielded tokens between addresses using standard UTxO-based transactions. These transfers are visible on the blockchain and require signing with the unshielded secret key.
 
 ```typescript
-import * as ledger from '@midnight-ntwrk/ledger-v8';
+import * as ledger from '@midnightntwrk/wallet-sdk/ledger/v9';
 
 await wallet
   .transferTransaction(
@@ -441,19 +437,15 @@ await wallet
       },
     ],
     {
-      shieldedSecretKeys,
-      dustSecretKey,
-    },
-    {
       ttl: new Date(Date.now() + 30 * 60 * 1000),
     }
   )
-  .then((recipe) => wallet.signRecipe(recipe, (payload) => keystore.signData(payload)))
+  .then((recipe) => wallet.signRecipe(recipe, (payload) => unshieldedKeystore.signDataAsync(payload)))
   .then((recipe) => wallet.finalizeRecipe(recipe))
   .then((tx) => wallet.submitTransaction(tx));
 ```
 
-Unshielded transfers require signing with the unshielded secret key since they involve UTxO-based transactions with Schnorr signatures.
+Unshielded transfers require signing with the unshielded secret key since they involve UTxO-based transactions with Schnorr signatures. The signer is asynchronous: `signRecipe` takes a function that returns a promise of the signature.
 
 ### Shielded transfers
 
@@ -474,10 +466,6 @@ await wallet
         ],
       },
     ],
-    {
-      shieldedSecretKeys,
-      dustSecretKey,
-    },
     {
       ttl: new Date(Date.now() + 30 * 60 * 1000),
     }
@@ -520,25 +508,23 @@ await wallet
       },
     ],
     {
-      shieldedSecretKeys,
-      dustSecretKey,
-    },
-    {
       ttl: new Date(Date.now() + 30 * 60 * 1000),
     }
   )
-  .then((recipe) => wallet.signRecipe(recipe, (payload) => keystore.signData(payload)))
+  .then((recipe) => wallet.signRecipe(recipe, (payload) => unshieldedKeystore.signDataAsync(payload)))
   .then((recipe) => wallet.finalizeRecipe(recipe))
   .then((tx) => wallet.submitTransaction(tx));
 ```
 
 ## Balance transactions
 
-Transaction balancing automatically provides inputs to cover outputs and fees. The wallet supports balancing at different stages of transaction construction. The following examples assume you have an initialized wallet with the necessary secret keys.
+Transaction balancing automatically provides inputs to cover outputs and fees. The wallet supports balancing at different stages of transaction construction. The following examples assume you have an initialized wallet.
+
+The balancing methods take transaction handles, which carry the ledger version that wrote the transaction. To hand the wallet a transaction you built yourself, pass its bytes to `adoptTransaction` with its stage: `'Unproven'`, `'Unbound'`, or `'Finalized'`. The wallet reads the bytes with the ledger version it is acting at, and throws `WireFormatError` if they belong to another one.
 
 ### Balance an unproven transaction
 
-Balancing an unproven transaction selects appropriate inputs to cover the specified outputs and transaction fees. This operation must occur before zero-knowledge proof generation, allowing the wallet to determine the complete set of inputs required. The example below assumes you have created a transaction intent specifying the desired outputs.
+Balancing an unproven transaction selects appropriate inputs to cover the specified outputs and transaction fees. This operation must occur before zero-knowledge proof generation, allowing the wallet to determine the complete set of inputs required. The example below assumes you have created a ledger 9 transaction intent specifying the desired outputs.
 
 ```typescript
 const unprovenTx = ledger.Transaction.fromParts(
@@ -549,11 +535,7 @@ const unprovenTx = ledger.Transaction.fromParts(
 );
 
 const balancedRecipe = await wallet.balanceUnprovenTransaction(
-  unprovenTx,
-  {
-    shieldedSecretKeys,
-    dustSecretKey,
-  },
+  wallet.adoptTransaction(unprovenTx.serialize(), 'Unproven'),
   {
     ttl: new Date(Date.now() + 30 * 60 * 1000),
   }
@@ -568,10 +550,6 @@ Balancing a finalized transaction adds inputs to a transaction that already cont
 const finalizedRecipe = await wallet.balanceFinalizedTransaction(
   finalizedTx,
   {
-    shieldedSecretKeys,
-    dustSecretKey,
-  },
-  {
     ttl: new Date(Date.now() + 30 * 60 * 1000),
     tokenKindsToBalance: ['dust'], // Only balance DUST for fees
   }
@@ -580,27 +558,31 @@ const finalizedRecipe = await wallet.balanceFinalizedTransaction(
 
 ## Manage DUST
 
-DUST is generated from registered NIGHT holdings and is required to pay transaction fees. The following examples assume you have an initialized wallet with an unshielded keystore and the necessary secret keys.
+DUST is generated from registered NIGHT holdings and is required to pay transaction fees. The following examples assume you have an initialized wallet with an unshielded keystore.
 
 ### Register NIGHT for DUST generation
 
 Registration designates unshielded NIGHT coins to generate DUST tokens over time. Once registered, these coins continuously produce DUST that accumulates in your DUST wallet. The registered NIGHT remains in your unshielded wallet and can be deregistered later.
 
+A first registration pays its own fee from the DUST that its NIGHT has generated so far. `estimateRegistration` returns that fee, and `waitForGeneratedDust` waits until the NIGHT has generated enough to cover it.
+
 ```typescript
 const { unshielded } = await wallet.waitForSyncedState();
+const { fee } = await wallet.estimateRegistration(unshielded.availableCoins);
+await wallet.waitForGeneratedDust(unshielded.availableCoins, fee);
 
 await wallet
   .registerNightUtxosForDustGeneration(
     unshielded.availableCoins,
     unshieldedKeystore.getPublicKey(),
-    (payload) => unshieldedKeystore.signData(payload)
+    (payload) => unshieldedKeystore.signDataAsync(payload)
   )
   .then((recipe) => wallet.finalizeRecipe(recipe))
   .then((tx) => wallet.submitTransaction(tx));
 ```
 
 :::info
-DUST generation begins automatically once NIGHT is registered. You must wait for the blockchain to process the registration before DUST appears in your wallet.
+DUST generation begins automatically once NIGHT is registered. You must wait for the blockchain to process the registration before DUST appears in your wallet. For more about DUST, see [Managing DUST for transaction fees](/guides/manage-dust).
 :::
 
 ### Deregister NIGHT from DUST generation
@@ -614,17 +596,13 @@ await wallet
   .deregisterFromDustGeneration(
     [unshielded.availableCoins[0]], // Deregister specific coin
     unshieldedKeystore.getPublicKey(),
-    (payload) => unshieldedKeystore.signData(payload)
+    (payload) => unshieldedKeystore.signDataAsync(payload)
   )
   .then((recipe) =>
-    wallet.balanceUnprovenTransaction(
-      recipe.transaction,
-      { shieldedSecretKeys, dustSecretKey },
-      {
-        ttl: new Date(Date.now() + 30 * 60 * 1000),
-        tokenKindsToBalance: ['dust'],
-      }
-    )
+    wallet.balanceUnprovenTransaction(recipe.transaction, {
+      ttl: new Date(Date.now() + 30 * 60 * 1000),
+      tokenKindsToBalance: ['dust'],
+    })
   )
   .then((recipe) => wallet.finalizeRecipe(recipe))
   .then((tx) => wallet.submitTransaction(tx));
@@ -639,18 +617,14 @@ await wallet
   .registerNightUtxosForDustGeneration(
     [unshielded.availableCoins[0]],
     unshieldedKeystore.getPublicKey(),
-    (payload) => unshieldedKeystore.signData(payload),
+    (payload) => unshieldedKeystore.signDataAsync(payload),
     receiverDustAddress // Redirect to this address
   )
   .then((recipe) =>
-    wallet.balanceUnprovenTransaction(
-      recipe.transaction,
-      { shieldedSecretKeys, dustSecretKey },
-      {
-        ttl: new Date(Date.now() + 30 * 60 * 1000),
-        tokenKindsToBalance: ['dust'],
-      }
-    )
+    wallet.balanceUnprovenTransaction(recipe.transaction, {
+      ttl: new Date(Date.now() + 30 * 60 * 1000),
+      tokenKindsToBalance: ['dust'],
+    })
   )
   .then((recipe) => wallet.finalizeRecipe(recipe))
   .then((tx) => wallet.submitTransaction(tx));
@@ -670,50 +644,42 @@ DUST sponsorship follows a three-step process that separates transaction creatio
 
 ```typescript
 // User prepares transaction without fees
-const userRecipe = await userWallet.balanceUnboundTransaction(
-  transaction,
-  { shieldedSecretKeys: userShieldedKeys, dustSecretKey: userDustKey },
-  {
-    ttl: new Date(Date.now() + 30 * 60 * 1000),
-    tokenKindsToBalance: ['shielded', 'unshielded'], // No DUST
-  }
-);
+const userRecipe = await userWallet.balanceUnboundTransaction(transaction, {
+  ttl: new Date(Date.now() + 30 * 60 * 1000),
+  tokenKindsToBalance: ['shielded', 'unshielded'], // No DUST
+});
 
 const userSigned = await userWallet.signRecipe(
   userRecipe,
-  (payload) => userKeystore.signData(payload)
+  (payload) => userKeystore.signDataAsync(payload)
 );
 
 const userFinalized = await userWallet.finalizeRecipe(userSigned);
 
 // Sponsor adds fees and submits
 await sponsorWallet
-  .balanceFinalizedTransaction(
-    userFinalized,
-    { shieldedSecretKeys: sponsorShieldedKeys, dustSecretKey: sponsorDustKey },
-    {
-      ttl: new Date(Date.now() + 30 * 60 * 1000),
-      tokenKindsToBalance: ['dust'], // Only add DUST
-    }
-  )
-  .then((recipe) => sponsorWallet.signRecipe(recipe, (payload) => sponsorKeystore.signData(payload)))
+  .balanceFinalizedTransaction(userFinalized, {
+    ttl: new Date(Date.now() + 30 * 60 * 1000),
+    tokenKindsToBalance: ['dust'], // Only add DUST
+  })
+  .then((recipe) => sponsorWallet.signRecipe(recipe, (payload) => sponsorKeystore.signDataAsync(payload)))
   .then((recipe) => sponsorWallet.finalizeRecipe(recipe))
   .then((tx) => sponsorWallet.submitTransaction(tx));
 ```
 
 ## Atomic swaps
 
-Atomic swaps enable trustless token exchanges between parties. The SDK supports creating swap offers that can be merged into a single transaction. The following examples assume both parties have initialized wallets with the necessary secret keys.
+Atomic swaps enable trustless token exchanges between parties. The SDK supports creating swap offers that can be merged into a single transaction. The following examples assume both parties have initialized wallets.
 
 ### Create and execute a swap
 
-The swap process involves two parties: 
+The swap process involves two parties:
 - The initiator creates a partial transaction offering tokens in exchange for different tokens.
 - The counterparty completes the swap by balancing the transaction with their own inputs.
 
 The wallet handles all cryptographic operations and ensures both parties receive their expected tokens atomically.
 
-`initSwap` defaults `payFees` to `false`, so the initiator's half carries no fee payment. The counterparty's `balanceFinalizedTransaction` call balances DUST along with the other token kinds and covers the fee. Pass `payFees: true` in the options if the initiator should pay instead. In Wallet SDK 1.2.0, `initSwap` builds the shielded half only when `desiredInputs.shielded` is present, and the unshielded half only when `desiredInputs.unshielded` is present. It drops the outputs of a kind whose inputs key is missing, without an error. When you offer one kind and request the other, pass an empty object for the kind you are not offering, for example `{ unshielded: { [token1]: 1_000_000n }, shielded: {} }`.
+`initSwap` defaults `payFees` to `false`, so the initiator's half carries no fee payment. The counterparty's `balanceFinalizedTransaction` call balances DUST along with the other token kinds and covers the fee. Pass `payFees: true` in the options if the initiator should pay instead. `initSwap` builds the shielded half when the swap has shielded inputs or outputs, and the unshielded half when it has unshielded inputs or outputs, so you can offer one kind and request the other.
 
 ```typescript
 // Alice initiates swap
@@ -732,45 +698,47 @@ const aliceSwapTx = await aliceWallet
         ],
       },
     ], // Request token2
-    { shieldedSecretKeys: aliceShieldedKeys, dustSecretKey: aliceDustKey },
     { ttl: new Date(Date.now() + 30 * 60 * 1000) } // payFees defaults to false
   )
   .then((recipe) => aliceWallet.finalizeRecipe(recipe));
 
 // Bob completes swap by balancing Alice's transaction
 await bobWallet
-  .balanceFinalizedTransaction(
-    aliceSwapTx,
-    { shieldedSecretKeys: bobShieldedKeys, dustSecretKey: bobDustKey },
-    { ttl: new Date(Date.now() + 30 * 60 * 1000) }
-  )
+  .balanceFinalizedTransaction(aliceSwapTx, { ttl: new Date(Date.now() + 30 * 60 * 1000) })
   .then((recipe) => bobWallet.finalizeRecipe(recipe))
   .then((tx) => bobWallet.submitTransaction(tx));
 ```
 
 :::info
-The swap is atomic - either both parties exchange tokens or the transaction fails. Token amounts and types are hidden from observers.
+The swap is atomic: either both parties exchange tokens or the transaction fails. For a shielded swap like this one, token amounts and types are hidden from observers.
 :::
 
 ## Use alternative proving
 
-By default, the wallet uses an HTTP-based proving server. For browser environments or alternative deployment scenarios, you can use WASM-based proving.
+By default, the wallet sends proving requests to the proof server named by `provingServerUrl`. For browser environments or alternative deployment scenarios, you can use WASM-based proving.
 
 ### WASM proving
 
 For browser environments or situations where HTTP access to a proving server is restricted, you can use WebAssembly-based proving. This approach runs proof generation entirely in the client environment but is significantly slower than using a dedicated proving server.
 
+Name the proving backend for each ledger version in the `provers` setting of the configuration, in place of `provingServerUrl`:
+
 ```typescript
-import { makeWasmProvingService } from '@midnightntwrk/wallet-sdk-capabilities';
+const wasmConfiguration: DefaultConfiguration = {
+  ...configuration,
+  // Prove in this process, with each ledger version's published key material.
+  provers: { v8: { kind: 'wasm' }, v9: { kind: 'wasm' } },
+};
 
 const wallet = await WalletFacade.init({
-  configuration,
-  shielded: (config) => ShieldedWallet(config).startWithSecretKeys(shieldedKeys),
-  unshielded: (config) => UnshieldedWallet(config).startWithPublicKey(publicKey),
-  dust: (config) => DustWallet(config).startWithSecretKey(dustKey, dustParams),
-  provingService: () => makeWasmProvingService(), // Use WASM proving
+  configuration: wasmConfiguration,
+  shielded: (config) => ShieldedWallet(config).startWithSeed(seeds.shielded),
+  unshielded: (config) => UnshieldedWallet(config).startWithPublicKey(PublicKey.fromKeyStore(unshieldedKeystore)),
+  dust: (config) => DustWallet(config).startWithSeed(seeds.dust),
 });
 ```
+
+Each backend is either `{ kind: 'server', url }` or `{ kind: 'wasm' }`. When both `provers` and `provingServerUrl` are set, `provers` wins. For the complete example, see the [WASM prover snippet](https://github.com/midnightntwrk/midnight-wallet/blob/main/packages/docs-snippets/src/snippets/wasm-prover.ts).
 
 :::warning Performance
 WASM proving is slower than native proving servers. Use it only when HTTP access to a proving server is not available.
@@ -782,10 +750,10 @@ The wallet lifecycle management provides control over the wallet's startup and s
 
 ### Start the wallet
 
-Starting the wallet initiates all synchronization processes with the Midnight Network. This includes connecting to the node, indexer, and beginning to scan for transactions and state updates. You must call this method after initializing the wallet facade but before performing any operations.
+Starting the wallet initiates all synchronization processes with the Midnight Network. This includes connecting to the node, indexer, and beginning to scan for transactions and state updates. You must call this method after initializing the wallet facade but before performing any operations. It takes the wallet seeds from `WalletSeeds.fromMasterSeed`.
 
 ```typescript
-await wallet.start(shieldedSecretKeys, dustSecretKey);
+await wallet.start(seeds);
 ```
 
 ### Stop the wallet
@@ -804,15 +772,16 @@ Always stop the wallet before exiting your application to ensure proper cleanup 
 
 For DApp integration, use the DApp Connector API, which provides a standardized interface for wallet interactions. This API enables DApps to interact with browser wallets such as Lace, 1AM, and Gero through a consistent interface (see [Community wallets](/sdks/community/wallets/community-wallets-overview)). 
 
-The example below shows how a DApp finds an installed wallet, connects to it, and sends a NIGHT transfer. For a complete React walkthrough, see [Connect a React DApp to a wallet](/guides/react-wallet-connect).
+The example below shows how a DApp finds an installed wallet, connects to it, and sends a NIGHT transfer. It uses DApp Connector API 4.1.0 from `@midnightntwrk/dapp-connector-api` and Midnight.js 6.0.0. For a complete React walkthrough, see [Connect a React DApp to a wallet](/guides/react-wallet-connect).
 
 ```typescript
-import { nativeToken } from '@midnight-ntwrk/ledger-v8';
+import type { InitialAPI } from '@midnightntwrk/dapp-connector-api';
+import { unshieldedToken } from '@midnightntwrk/midnight-js-protocol/v9';
 
 // Wallets inject their Initial API under window.midnight, each keyed by a
 // generated UUID rather than a fixed name, so enumerate the entries and let the
 // user choose when more than one wallet is installed.
-const wallets = Object.values(window.midnight ?? {});
+const wallets: InitialAPI[] = Object.values(window.midnight ?? {});
 const wallet = wallets[0];
 
 if (!wallet) {
@@ -832,7 +801,7 @@ try {
   // Get wallet configuration
   const config = await connectedApi.getConfiguration();
   console.log('Indexer URI:', config.indexerUri);
-  // proverServerUri is optional and deprecated (removal planned in 5.0.0): prefer getProvingProvider()
+  // proverServerUri is optional and deprecated: prefer getProvingProvider()
   console.log('Proving Server URI:', config.proverServerUri);
   console.log('Network ID:', config.networkId);
 
@@ -859,7 +828,7 @@ try {
   const { tx } = await connectedApi.makeTransfer([
     {
       kind: 'unshielded',
-      type: nativeToken().raw,
+      type: unshieldedToken().raw,
       value: 10n ** 6n, // 1 NIGHT
       recipient: 'mn_addr_preprod1abcdef...', // Replace with actual address
     },
