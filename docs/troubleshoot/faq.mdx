@@ -106,5 +106,25 @@ To fix this:
   rm -rf node_modules/.cache
   ```
 
+### Why does my contract take minutes to compile?
 
+The compiler step that tracks private data through a contract can slow down sharply on some contracts. A reported case is a chain of SHA-256 hashes (`persistentHash`) in which each hash takes earlier hashes, combined with XOR, as input. In a test with Compact toolchain 0.37.0, one such contract took several minutes to compile with `--skip-zk`. The version with the workaround below took about a second. [Compact issue #885](https://github.com/LFDT-Minokawa/compact/issues/885) tracks a known slowdown in this compiler step.
 
+To work around it, pass each intermediate hash to the circuit as an argument. In the circuit, assert that the argument equals the hash you compute, then build the next step on the argument:
+
+```compact
+pragma language_version 0.29;
+import CompactStandardLibrary;
+
+export ledger checks: Counter;
+
+export circuit checkChain(seed: Bytes<32>, h1: Bytes<32>, expected: Bytes<32>): [] {
+  // Check the argument against the hash, then build on the argument.
+  assert(persistentHash<Bytes<32>>(seed) == h1, "h1 mismatch");
+  const h2 = persistentHash<Vector<2, Bytes<32>>>([h1, seed]);
+  assert(h2 == expected, "chain mismatch");
+  checks.increment(1);
+}
+```
+
+Your DApp computes each intermediate hash before the call, with `persistentHash` from `@midnight-ntwrk/compact-runtime`, the package the compiled contract imports. The assert keeps the circuit sound: if a caller passes a wrong value, the assert fails and the circuit produces no proof.
