@@ -1,0 +1,159 @@
+---
+SPDX-License-Identifier: Apache-2.0
+copyright: This file is part of Midnight Docs. Copyright (C) Midnight Foundation. Licensed under the Apache License, Version 2.0 (the "License"); You may not use this file except in compliance with the License. You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2.0 Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations under the License.
+title: "Quickstart: create a Midnight project"
+description: "Create a Midnight project with mnkit and check it on a local network in four commands. You need only Node.js and Docker installed."
+sidebar_position: 15
+sidebar_label: Quickstart
+toc_max_heading_level: 2
+keywords: [midnight, quickstart, mnkit, scaffold, compact, local network]
+tags: [getting-started, quick start, mnkit, local network]
+---
+
+# Quickstart: create a Midnight project
+
+[mnkit](https://www.npmjs.com/package/mnkit) creates a Midnight project for you: a Compact contract file, a local network pinned to versions that work together, a wallet, an in-memory test harness, and a test suite that deploys to that network. This page takes you from an empty folder to a project that has compiled, deployed, and passed its tests on a local network. Then [Hello World](./hello-world) has you write your first contract in it.
+
+## Prerequisites
+
+- Linux or macOS. On Windows, use [WSL](https://learn.microsoft.com/windows/wsl/install).
+- [Node.js](https://nodejs.org/) 22 or later.
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/), or another Docker engine with Compose v2, running.
+
+You don't need to install the Compact compiler first. The first compile installs the version mnkit pins: the Compact CLI to `~/.local/bin` and the compiler to `~/.compact`. If you already have a default compiler, mnkit leaves it in place. To install the toolchain yourself, see [Install the toolchain](./installation).
+
+## Create and check a project
+
+Run these four commands:
+
+```bash
+npx mnkit init my-app
+cd my-app
+npx mnkit doctor
+npm run validate
+```
+
+The last command ends with `✔ validate passed`. If it does, your machine is ready for Midnight development. Every mnkit command exits with code 0 on success and a nonzero code on an error, and none of them prompts for input, so you can run the whole block as a script.
+
+The sections below explain each command.
+
+### 1. Create the project
+
+```bash
+npx mnkit init my-app
+```
+
+`init` creates the `my-app` folder and runs `npm install` in it. It ends by printing the next commands:
+
+```text
+✔ Created my-app (witness-free) in /home/you/my-app
+...
+Next:
+  cd my-app
+  # write your contract in contract/my-app.compact (and SPEC.md first, if you like)
+  npm run compile:fast
+  npx mnkit derive        # witness stubs, constructor args, a test per circuit
+  npm run typecheck && npm run test:sim
+  npm run validate        # compile, local network, DUST, devnet tests
+```
+
+Add `--witnesses` if your contract will use [witnesses](../concepts/how-midnight-works/keeping-data-private) (private inputs from the DApp). Run every later command from the project folder.
+
+### 2. Check your environment
+
+```bash
+npx mnkit doctor
+```
+
+`doctor` checks Node.js, Docker, the Compact compiler, and the ports the local network uses:
+
+```text
+✔ Node 22 or later: Node 22.22.3
+✔ Compact CLI 0.5.3 or later: installed
+✔ Compact compiler 0.37.0: installed
+✔ Docker: daemon reachable
+✔ port 6300 (proof server): free
+✔ port 8088 (indexer): free
+✔ port 9944 (node): free
+
+Ready.
+```
+
+A `!` line is a warning, and a missing compiler is only a warning, because the first compile installs it. Fix any `✖` line, and free any port `doctor` reports in use, before you continue.
+
+### 3. Compile, deploy, and test on a local network
+
+```bash
+npm run validate
+```
+
+`validate` runs the project's full check:
+
+1. Compiles every contract in `contract/` with the pinned compiler, and generates the proving keys.
+2. Starts a local Midnight node, indexer, and proof server in Docker (`compose.yml`).
+3. Waits until the test wallet, which the local network funds when it starts, has DUST to pay fees.
+4. Runs the devnet test suite, which deploys the contract.
+5. Stops the local network.
+
+The new contract has no circuits yet, so the suite has one test, the deploy:
+
+```text
+ ✓ src/test/my-app.test.ts (1 test) 21058ms
+   ✓ My App Contract (local) (1)
+     ✓ deploys the contract 20501ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+...
+✔ validate passed
+```
+
+The first run takes longer while Docker pulls the images. After that, it takes about a minute.
+
+## What's in the project
+
+| Path | What it is |
+|---|---|
+| `contract/my-app.compact` | Your contract. More `.compact` files beside it compile too. |
+| `contract/deploy-args.ts` | Constructor arguments and initial private state for `mnkit deploy` |
+| `src/test/my-app.sim.test.ts` | In-memory tests: no network, no proofs |
+| `src/test/my-app.test.ts` | The devnet suite: deploys and calls the contract on a real network |
+| `src/config.ts`, `src/providers.ts` | Network configuration (local, Preview, Preprod) and the Midnight.js providers |
+| `compose.yml` | The local node, indexer, and proof server, at versions that work together |
+| `SPEC.md` | A design card to fill in before you write the contract (optional) |
+| `AGENTS.md` | Instructions for AI coding agents: the commands, the order to run them in, and which files mnkit generates |
+| `mnkit.json` | The mnkit version and toolchain the project uses, for `mnkit upgrade` |
+
+The wallet, the in-memory harness, and the coin helpers are npm packages (`@midnightntwrk/mnkit-wallet`, `mnkit-sim`, and `mnkit-coins`), so fixes reach your project through `npm update`.
+
+## Other commands
+
+| Command | What it does |
+|---|---|
+| `npm run compile:fast` | Compile without proving keys, in seconds. Enough for the in-memory tests. |
+| `npx mnkit derive` | After a compile, write the code that depends on the contract: witness stubs, constructor arguments, and a test per circuit. It never overwrites code you edited. |
+| `npm run test:sim` | Run the in-memory tests |
+| `npm run validate` | Compile, start the local network, run the devnet suite, and stop the network. `-- --keep-net` leaves the network running. |
+| `npx mnkit deploy` | Deploy to the local network, or to Preview or Preprod with `--network` |
+| `npx mnkit add ui` | Add a browser UI in `ui/` |
+| `npx mnkit upgrade` | Move the project to a newer mnkit's toolchain and templates |
+
+`npx mnkit --help` lists every command and option. The [mnkit README](https://github.com/midnightntwrk/midnight-examples/tree/main/packages/mnkit#readme) covers each one in full.
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| `doctor` reports a port as in use | Another local network, or another program, has the port. Stop it, or run `npm run env:down` in the project that started it. |
+| `Cannot connect to the Docker daemon` | Docker isn't running. Start it, then rerun the command. |
+| `API rate limit exceeded` while the first compile installs the compiler | GitHub limits unauthenticated requests per IP. Wait for the limit to reset (up to an hour), or set `GITHUB_TOKEN` to a GitHub token and rerun. |
+| `Compact CLI 0.5.1 is older than the 0.5.3 mnkit pins` | A warning only. Run `compact self update` to clear it. |
+| `init` prints `npm warn deprecated` lines and `moderate severity vulnerabilities` | Notices from npm about the project's dependencies. Don't run `npm audit fix --force`: it can install breaking versions that mnkit doesn't test its pinned toolchain against. |
+| `npm warn install-scripts ... not yet covered by allowScripts` during `init` | A notice from recent npm 11 releases. The project works without those scripts. |
+| `RPC-CORE: ... disconnected from ws://127.0.0.1:9944/: 1000:: Normal Closure` | Not an error. A connection closes normally during wallet setup. |
+
+## Next steps
+
+- [Hello World](./hello-world): write your first contract in this project, then test and deploy it.
+- [Tutorials](../tutorials): complete contracts and DApps, step by step.
+- [Networks and environments](../guides/networks-and-environments): move from the local network to Preview or Preprod.
