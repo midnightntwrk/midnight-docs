@@ -9,24 +9,29 @@ toc_max_heading_level: 3
 
 # Midnight.js error reference
 
-The Midnight.js API exposes structured error classes so you can classify failures when working with contracts and transactions.
+The Midnight.js API exposes structured error classes so you can classify failures when working with contracts and transactions. This reference covers Midnight.js 6.0.0.
 
-This reference highlights the error classes and their properties. 
+Every class extends `MidnightJsError` and carries two extra properties:
+
+- `code`: A registered code string, such as `MIDNIGHT_JS_C_TX_FAILED`. The `CONTRACTS_ERROR_CODES` object in `@midnightntwrk/midnight-js-utils` lists the codes for the contracts package.
+- `category`: The failure category: `USAGE`, `ENVIRONMENT`, `TRANSIENT`, `REJECTED`, `UNCERTAIN`, `INTEGRITY`, or `INTERNAL`.
+
+This reference highlights the error classes from `@midnightntwrk/midnight-js-contracts` and their properties.
 
 ## Quick reference
 
 | Class | Kind | Trigger |
 | --- | --- | --- |
-| `TxFailedError` | Transaction | Consensus rejected or failed to apply a transaction |
-| `DeployTxFailedError` | Transaction | Deploy transaction failed |
-| `CallTxFailedError` | Transaction | Call transaction failed |
-| `ReplaceMaintenanceAuthorityTxFailedError` | Transaction | Maintenance authority replacement failed |
-| `RemoveVerifierKeyTxFailedError` | Transaction | Verifier key removal failed |
-| `InsertVerifierKeyTxFailedError` | Transaction | Verifier key insertion failed |
+| `TxFailedError` | Transaction | The chain recorded a call, deploy, or maintenance transaction with a status other than `SucceedEntirely` |
+| `TxNotWellFormedError` | Transaction | The ledger refused a ledger 9 call before it was proven |
+| `ProviderFailedError` | Transaction | A provider method, such as `proveTx`, `balanceTx`, or `submitTx`, rejected the transaction |
 | `ContractTypeError` | Contract | Deployed contract type or verifier keys do not match expectations |
 | `IncompleteCallTxPrivateStateConfig` | Configuration | `privateStateId` set without `privateStateProvider` on a call |
+| `IncompleteDeployContractPrivateStateConfig` | Configuration | `initialPrivateState` and `privateStateId` not set together on a deploy |
 | `IncompleteFindContractPrivateStateConfig` | Configuration | `initialPrivateState` set without `privateStateId` on a find |
 | `ScopedTransactionIdentityMismatchError` | State / identity | Scoped batch reused cache for a different contract or private state |
+
+Midnight.js 4 had a separate class for each failed operation: `CallTxFailedError`, `DeployTxFailedError`, `InsertVerifierKeyTxFailedError`, `RemoveVerifierKeyTxFailedError`, and `ReplaceMaintenanceAuthorityTxFailedError`. Midnight.js 5 replaced them all with `TxFailedError`. Read its `operation` property instead, and read `record` where you used to read `finalizedTxData`.
 
 ## Transaction errors
 
@@ -34,53 +39,34 @@ These errors occur when a submitted transaction fails during execution or valida
 
 ### Transaction failed (`TxFailedError`)
 
-An error indicating that a transaction submitted to a consensus node failed.
+An error indicating that the chain recorded a transaction that Midnight.js submitted with a status other than `SucceedEntirely`. It covers calls, deploys, and the three maintenance operations.
 
 #### Properties
 
-- `finalizedTxData`: Finalization data of the failed transaction
-- `circuitId` (optional): Circuit(s) used to construct the transaction
+- `operation`: The operation that failed: `'call'`, `'deploy'`, `'insert-verifier-key'`, `'remove-verifier-key'`, or `'replace-authority'`
+- `record`: What the chain recorded, including `status`, `txId`, `txHash`, `blockHeight`, and `segmentStatusMap`. Narrow on `record.era` (`'v8'` or `'v9'`) before you read `record.tx`
+- `circuitId` (optional): The circuit, or the list of circuits, for a call or a verifier key operation
+- `contractAddress` (optional): The contract address. A ledger 9 call doesn't set it
+- `signingKey` (optional): For a deploy, the maintenance authority key the contract was built with. For a replacement, the new key. The property isn't enumerable, so `JSON.stringify` and object spread leave it out
+- `privateState` (optional): For a call, the next private state. For a deploy, the private state from the constructor. Midnight.js doesn't store it, and the property isn't enumerable
 
-### Deploy transaction failed (`DeployTxFailedError`)
+### Transaction not well formed (`TxNotWellFormedError`)
 
-An error indicating that a contract deployment transaction failed.
-
-#### Properties
-
-`finalizedTxData`: Finalization data of the failed deployment transaction.
-
-### Call transaction failed (`CallTxFailedError`)
-
-An error indicating that a contract call transaction failed.
+An error indicating that the ledger checked a ledger 9 call before proving and refused it. Midnight.js throws it before the proof server does any work.
 
 #### Properties
 
-- `finalizedTxData`: Finalization data of the failed call transaction
-- `circuitId`: Circuit(s) used to build the transaction
+`cause`: The ledger's own error.
 
-### Replace maintenance authority transaction failed (`ReplaceMaintenanceAuthorityTxFailedError`)
+### Provider failed (`ProviderFailedError`)
 
-An error indicating that a maintenance authority replacement transaction failed.
-
-#### Properties
-
-`finalizedTxData`: Finalization data of the failed maintenance authority replacement transaction.
-
-### Remove verifier key transaction failed (`RemoveVerifierKeyTxFailedError`)
-
-An error indicating that a verifier key removal transaction failed.
+An error indicating that a provider method rejected the transaction.
 
 #### Properties
 
-`finalizedTxData`: Finalization data of the failed verifier key removal transaction.
-
-### Insert verifier key transaction failed (`InsertVerifierKeyTxFailedError`)
-
-An error indicating that a verifier key insertion transaction failed.
-
-#### Properties
-
-`finalizedTxData`: Finalization data of the failed verifier key insertion transaction.
+- `method`: The provider method that rejected, such as `balanceTx`
+- `circuitId`: The circuit, or circuits, that the transaction runs, when known
+- `cause`: The provider's error, with long hex, base64, and byte-list runs redacted from its messages. Redaction is best effort, so treat `cause` as sensitive before you log it
 
 ## Contract errors
 
@@ -92,36 +78,47 @@ An error indicating that the expected contract type does not match the deployed 
 
 #### Properties
 
-- `contractState`: The deployed contract state
-- `circuitIds`: Undefined circuits or circuits with mismatched verifier keys
+- `contractState`: The deployed contract state, as bytes of either era
+- `contractAddress` (optional): The address the state was read from
+- `missingCircuitIds`: Circuits that the deployed state registers no operation for
+- `keylessCircuitIds`: Circuits whose deployed operation carries no verifier key
+- `mismatchedCircuitIds`: Circuits whose deployed verifier key differs from the local one
+- `circuitIds`: Every circuit that failed to match, in the order missing, keyless, mismatched
 
 ## Configuration errors
 
-These errors indicate invalid or incomplete configuration when building transactions or querying contracts.
+These errors indicate invalid or incomplete configuration when building transactions or querying contracts. They carry no extra properties. The message names the setting that's missing.
 
 ### Incomplete call transaction private state config (`IncompleteCallTxPrivateStateConfig`)
 
 An error indicating that a call transaction specifies a `privateStateId` but does not provide a `privateStateProvider`.
 
-#### Properties
+#### Message
 
-- `privateStateId`: The private state ID specified in the call transaction
-- `privateStateProvider`: The private state provider specified in the call transaction
+```text
+'privateStateId' was defined for call transaction while 'privateStateProvider' was undefined
+```
+
+### Incomplete deploy contract private state config (`IncompleteDeployContractPrivateStateConfig`)
+
+An error indicating that a contract deploy names only one of `initialPrivateState` and `privateStateId`. Midnight.js throws it from `deployContract` and `submitDeployTx` before it contacts any provider.
+
+#### Message
+
+The message depends on which setting is missing:
+
+```text
+'initialPrivateState' was defined for contract deploy while 'privateStateId' was undefined
+'privateStateId' was defined for contract deploy while 'initialPrivateState' was omitted
+```
 
 ### Incomplete find contract private state config (`IncompleteFindContractPrivateStateConfig`)
 
 An error indicating that a contract lookup specifies an `initialPrivateState` but does not include a `privateStateId`.
 
-#### Properties
-
-- `initialPrivateState`: The initial private state specified in the contract lookup
-- `privateStateId`: The private state ID specified in the contract lookup
-
 #### Message
 
-Here is the exact runtime message the client throws when this error occurs:
-
-```
+```text
 'initialPrivateState' was defined for contract find while 'privateStateId' was undefined
 ```
 
@@ -140,18 +137,28 @@ An error indicating that a scoped transaction attempts to reuse cached state wit
 
 ## Error handling
 
-Use JavaScript's `try/catch` syntax and the `instanceof` operator to handle errors: 
+Use JavaScript's `try/catch` syntax and the `instanceof` operator to handle errors:
 
 ```typescript
-import { CallTxFailedError } from '@midnight-ntwrk/midnight-js-contracts';
+import { TxFailedError, submitCallTx } from '@midnightntwrk/midnight-js-contracts';
 
 try {
-  await client.call(/* ... */);
+  await submitCallTx(providers, options);
 } catch (error) {
-  if (error instanceof CallTxFailedError) {
-    console.error('Transaction failed:', error.message);
+  if (error instanceof TxFailedError) {
+    console.error(`The ${error.operation} failed with status ${error.record.status}:`, error.message);
   } else {
     console.error('Unexpected error:', error);
   }
+}
+```
+
+If your app might load two copies of a Midnight.js package, then `instanceof` can miss. Match on the error code with `hasErrorCode` instead:
+
+```typescript
+import { CONTRACTS_ERROR_CODES, hasErrorCode } from '@midnightntwrk/midnight-js-utils';
+
+if (hasErrorCode(error, CONTRACTS_ERROR_CODES.TX_FAILED)) {
+  console.error('Transaction failed:', error.message);
 }
 ```
