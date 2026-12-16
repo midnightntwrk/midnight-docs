@@ -16,20 +16,20 @@ Connect a community wallet in a browser DApp through the DApp Connector API (CAI
 
 | Item | Detail |
 |---|---|
-| DApp Connector API | `@midnight-ntwrk/dapp-connector-api` v4.0.1 |
+| DApp Connector API | `@midnightntwrk/dapp-connector-api` v4.1.0 |
 | Local proof server | `http://localhost:6300` (Lace and local networks); CLI connector on `ws://localhost:9932` |
 | Networks | `mainnet`, `preview`, `preprod`, `undeployed` (local). Only `'mainnet'` is connector-standard; other ids are wallet-defined (see [Connect and the ConnectedAPI surface](#connect-and-the-connectedapi-surface)) |
 
 ## The DApp Connector API (CAIP-372)
 
-A Midnight browser wallet injects an Initial API under the global `window.midnight`, keyed by an identifier. The shape is compatible with the draft [CAIP-372](https://github.com/ChainAgnostic/CAIPs/pull/372/files) (Chain Agnostic Improvement Proposal), so the same DApp code works across wallets. ([npm](https://www.npmjs.com/package/@midnight-ntwrk/dapp-connector-api), [connector repo and spec](https://github.com/midnightntwrk/midnight-dapp-connector-api), [API reference](https://docs.midnight.network/api-reference/dapp-connector))
+A Midnight browser wallet injects an Initial API under the global `window.midnight`, keyed by an identifier. The shape is compatible with the draft [CAIP-372](https://github.com/ChainAgnostic/CAIPs/pull/372/files) (Chain Agnostic Improvement Proposal), so the same DApp code works across wallets. ([npm](https://www.npmjs.com/package/@midnightntwrk/dapp-connector-api), [connector repo and spec](https://github.com/midnightntwrk/midnight-dapp-connector-api), [API reference](https://docs.midnight.network/api-reference/dapp-connector))
 
 ```ts
 type InitialAPI = {
   rdns: string;        // reverse-DNS id, stable per product
   name: string;        // display name (sanitize before rendering, XSS)
   icon: string;        // URL or data: URL (render via <img>, not innerHTML)
-  apiVersion: string;  // version of @midnight-ntwrk/dapp-connector-api implemented
+  apiVersion: string;  // version of @midnightntwrk/dapp-connector-api implemented
   connect: (networkId: string) => Promise<ConnectedAPI>;
 };
 ```
@@ -82,8 +82,8 @@ You pay fees in DUST, which a wallet generates by holding NIGHT and regenerates 
 This works for any standard-connector wallet (Lace, 1AM, Gero). The [CLI connector](./cli-and-mcp.mdx#develop-and-test-without-a-wallet) is a no-extension development fallback.
 
 ```ts
-import { setNetworkId } from "@midnight-ntwrk/midnight-js-network-id";
-import type { InitialAPI, ConnectedAPI } from "@midnight-ntwrk/dapp-connector-api";
+import type { InitialAPI, ConnectedAPI } from "@midnightntwrk/dapp-connector-api";
+import type { MidnightConfig } from "@midnightntwrk/midnight-js-types";
 
 // 1. Discover: scan window.midnight (keys are not stable, so do not hardcode one)
 const wallets = Object.values(window.midnight ?? {})
@@ -91,12 +91,16 @@ const wallets = Object.values(window.midnight ?? {})
 
 // 2. Connect: MUST be synchronous in the click handler (pop-up blocking)
 //    networkId: 'mainnet', 'preview', 'preprod', or 'undeployed' (local); only 'mainnet' is fixed by the spec
-async function connect(w: InitialAPI, networkId = "preprod"): Promise<ConnectedAPI> {
+async function connect(
+  w: InitialAPI,
+  networkId = "preprod",
+): Promise<{ api: ConnectedAPI; config: MidnightConfig }> {
   const api = await w.connect(networkId);             // user authorizes here
   const status = await api.getConnectionStatus();
   if (status.status !== "connected") throw new Error("wallet disconnected");
-  setNetworkId(status.networkId);                     // align the DApp to the wallet's network
-  return api;
+  // Align the DApp to the wallet's network: pass this as providers.config to Midnight.js
+  const config: MidnightConfig = { networkId: status.networkId, ttlSeconds: 3600 };
+  return { api, config };
 }
 // To submit: build the tx (api.makeTransfer or your contract), prove (feature-detect
 // api.getProvingProvider, else local proof server), then api.submitTransaction(tx).
