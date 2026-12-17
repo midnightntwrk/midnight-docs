@@ -1,8 +1,8 @@
-[**@midnight-ntwrk/compact-runtime v0.22.0**](../README.md)
+[**@midnightntwrk/compact-runtime-v1 v0.23.0-rc.0**](../README.md)
 
 ***
 
-[@midnight-ntwrk/compact-runtime](../globals.md) / jubjubSchnorrVerify
+[@midnightntwrk/compact-runtime-v1](../globals.md) / jubjubSchnorrVerify
 
 # Function: jubjubSchnorrVerify()
 
@@ -21,7 +21,11 @@ Verifies a Schnorr signature over the JubJub curve.
 - `pk`: verifying key (a JubJubPoint / EmbeddedGroupAffine)
 - `sig`: signature as returned by [jubjubSchnorrSign](jubjubSchnorrSign.md)
 
-Returns `true` if the signature is valid (i.e. `s·G == R + c·pk`).
+Returns `true` if the signature is valid (i.e. `s·G == R + c·pk`). As in the
+standard library's `jubjubSchnorrVerify`, the identity point is not a valid
+verifying key: any signature would verify under it.
+
+Throws a `CompactError` if the coordinates of `pk` are not `bigint`s.
 
 ## Type Parameters
 
