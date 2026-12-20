@@ -43,7 +43,7 @@ const releases = [
   {
     version: '4.4.101',
     status: 'SUPPORTED',
-    note: 'Preview, which runs node 2.1.101. Doesn\'t support node 2.1.300, so Mainnet and Preprod need 4.4.200.',
+    note: 'Preview, which runs node 2.1.101. Doesn\'t support node 2.1.300, so Mainnet and Preprod need 4.4.200. Lacks the fixes for GHSA-vrgp-256g-vfv9 and GHSA-v4w8-8x89-q4wh.',
     date: '6 November 2026',
     summary: 'Indexer line for the ledger 9 network upgrade on Mainnet. Requires a full re-index from genesis.',
     details: [
@@ -67,7 +67,7 @@ const releases = [
   {
     version: '4.4.0',
     status: 'UNSUPPORTED',
-    note: 'Superseded by 4.4.101. Pins release-candidate dependencies (node 2.1.0-rc.4, ledger 9.1.0.0-rc.5), and lacks the security fixes in 4.4.101, so deploy 4.4.101 instead. Kept as the record of changes from 4.3.800.',
+    note: 'Superseded by 4.4.101. Pins release-candidate dependencies (node 2.1.0-rc.4, ledger 9.1.0.0-rc.5), and lacks the security fixes in 4.4.101, so deploy 4.4.200 on Mainnet and Preprod, or 4.4.101 on Preview, instead. Kept as the record of changes from 4.3.800.',
     date: '10 November 2026',
     summary: 'Ledger 9 and node 2.x support, indexing across a ledger 8 to 9 hard fork, and beta bridge and contract event APIs. Requires a re-index from genesis when upgrading from 4.3.',
     details: [
