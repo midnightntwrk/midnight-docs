@@ -64,6 +64,14 @@ No, Midnight DApps are created in TypeScript and Compact, a custom
 programming language, to build zero-knowledge circuits that generate
 privacy proofs.
 
+### Can my contract use cNIGHT?
+
+Not directly. cNIGHT is NIGHT held on Cardano as a Cardano native asset. A Midnight smart contract runs against the Midnight ledger, so it can't hold, receive, send, or read cNIGHT.
+
+cNIGHT can still pay for your contract calls. Register it for DUST generation, and the DUST it generates on Midnight pays transaction fees, including the fees for calls to your contract. See [Registering cNIGHT for DUST on Mainnet](../guides/manage-dust#registering-cnight-for-dust-on-mainnet).
+
+A contract that takes or pays NIGHT, with `receiveUnshielded` or `sendUnshielded` and `nativeToken()`, needs NIGHT on Midnight. Registering cNIGHT generates DUST, but it doesn't put any NIGHT in a Midnight wallet. On Mainnet, a wallet funded only through cNIGHT has no NIGHT to pay into the contract. cNIGHT becomes NIGHT on Midnight only through the Cardano-to-Midnight bridge. The bridge ships with ledger 9 but stays off until governance enables it, and Midnight will announce its rollout separately, so don't plan on bridging NIGHT today. See [Unshielded tokens](../tokens/overview#unshielded-tokens).
+
 ### What are the key unique concepts or coding patterns I need to know to create DApps on Midnight?
 
 One of the key ideas in Midnight is the distinction between
@@ -106,5 +114,25 @@ To fix this:
   rm -rf node_modules/.cache
   ```
 
+### Why does my contract take minutes to compile?
 
+The compiler step that tracks private data through a contract can slow down sharply on some contracts. [Compact issue #885](https://github.com/LFDT-Minokawa/compact/issues/885) describes the shape that triggers it: many separate witness values added into one value that then goes through a `fold`. On compiler 0.35, with 12 witnesses, that step took about 65 seconds, and with 13 it didn't finish in five minutes. A comment on the same issue reports a SHA-256 contract that chains intermediate hashes and timed out after 300 seconds with `--skip-zk` on toolchain 0.36.1, and compiled in about 1.5 seconds with the workaround below.
 
+For a hash chain, pass each intermediate hash to the circuit as an argument. In the circuit, assert that the argument equals the hash you compute, then build the next step on the argument:
+
+```compact
+pragma language_version 0.29;
+import CompactStandardLibrary;
+
+export ledger checks: Counter;
+
+export circuit checkChain(seed: Bytes<32>, h1: Bytes<32>, expected: Bytes<32>): [] {
+  // Check the argument against the hash, then build on the argument.
+  assert(persistentHash<Bytes<32>>(seed) == h1, "h1 mismatch");
+  const h2 = persistentHash<Vector<2, Bytes<32>>>([h1, seed]);
+  assert(h2 == expected, "chain mismatch");
+  checks.increment(1);
+}
+```
+
+Your DApp computes each intermediate hash before the call, with `persistentHash` from `@midnight-ntwrk/compact-runtime`, the package the compiled contract imports. The assert keeps the circuit sound: if a caller passes a wrong value, the assert fails and the circuit produces no proof.
