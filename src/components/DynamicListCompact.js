@@ -19,9 +19,19 @@ import { useLocation } from '@docusaurus/router';
 // elements is used to assign a numeric `id`.
 const releases = [
   {
+  version: '0.38.0',
+  compactVersion: '0.30.0',
+  status: 'LATEST',
+  date: '22 December 2026',
+  summary: 'Summary of Release 0.38.0',
+  details: [],
+  artifacts: [],
+  link: '/relnotes/compact/toolchain-0.38.0',
+},
+  {
   version: '0.37.0',
   compactVersion: '0.29.0',
-  status: 'LATEST',
+  status: 'UNSUPPORTED',
   date: '1 December 2026',
   summary: 'Language 0.29.0 and Compact runtime 0.22.0: JubjubScalar and Bytes<32> casts, canonicalContractAddress, and breaking checks on constructors, sealed fields, and sha512 inputs',
   details: [],
