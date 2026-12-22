@@ -2,6 +2,12 @@
 
 We welcome your contributions to the Midnight network! By contributing, you'll play a vital role in shaping the future of a blockchain focused on data privacy.
 
+## Developer Certificate of Origin
+
+By signing off each commit, you certify that you have the right to submit the change under the project's license. Read the [Developer Certificate of Origin](https://developercertificate.org/) before signing off.
+
+Use `git commit -s` to add a `Signed-off-by` trailer with your name and email. To add your sign-off to the latest commit, run `git commit --amend --signoff`.
+
 ## Get started
 
 * **Review existing contributions and issues**: Before submitting, check if a similar issue or feature request already exists by searching the issue tracker.
