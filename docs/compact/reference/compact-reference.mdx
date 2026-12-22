@@ -790,12 +790,6 @@ that satisfy the corresponding contract type definition.  A contract
 value (i.e., a value with a contract type) might be represented by the
 address of a deployed contract.
 
-There is currently no way to get the `ContractAddress` of a contract value
-within Compact: a cast to `ContractAddress` and field accesses such as
-`.bytes` or `.address` are all static errors.  If a circuit needs the address
-as well, for example to send tokens to that contract, store the
-`ContractAddress` separately, alongside the contract value.
-
 No mechanism is provided within the Compact language to *create*
 values with contract types.  Instead, the surrounding context (that
 is, the application code) introduces a contract value into the Compact
@@ -1590,6 +1584,7 @@ The following *ledger-state types* are supported.
 - *T*, for any regular Compact type *T*
 - `Counter`
 - `Set<`*T*`>`, for any Compact type *T*
+- `NumberedSet<`*T*`>`, for any Compact type *T*
 - `Map<`*K*, *T*`>`, for any Compact types *K* and *T*
 - `Map<`*K*, *V*`>`, for any Compact type *K* and ledger-state type *V* (see the following section)
 - `List<`*T*`>`, for any Compact type *T*
@@ -1653,6 +1648,12 @@ export circuit getF(): Uint<64> {
   return F;
 }
 ```
+
+The same abbreviations apply to a field of type `NumberedSet<`*T*`>`, where they
+operate on the embedded counter: a reference to the field name reads the
+counter, and *F* `+=` *e* and *F* `-=` *e* increment and decrement it.
+In particular, *F* `+=` *e* does not insert *e* into the set; use `insert` to
+add an element.
 
 The selection of an appropriate ledger-state type can reduce a transaction's
 dependency on the exact contents of the ledger state and thus reduce the chance
@@ -1751,12 +1752,12 @@ Notes:
     fld.lookup(b); // ERROR: incomplete chain of indirects
   }
   ```
-- When the last operation is a write of a base type, increment of a Counter type,
-  or decrement of a Counter type, one can replace the `write`, `increment`, or
+- When the last operation is a write of a base type, or an increment or
+  decrement of a Counter or NumberedSet type, one can replace the `write`, `increment`, or
   `decrement` operation with the `=`, `+=`, or `-=` assignment syntax, as
   illustrated by `incrementNestedCounter1` and `incrementNestedCounter2`,
   which have the same behavior.
-- When the last operation is a read of a Counter or base type one can omit the
+- When the last operation is a read of a Counter, NumberedSet, or base type one can omit the
   explicit `read()` indirect, as illustrated by
   `readNestedCounter1` and `readNestedCounter2`, which have the
   same behavior.
@@ -2484,14 +2485,20 @@ has static type *T* and evaluates to the default value of that type as follows:
   type and *id* is the first element
 - alias types: the default value of the underlying type
 - `JubjubScalar` and the foreign field types (`Secp256k1Base`,
-  `Secp256k1Scalar`): `0`
-- Curve point types (`JubjubPoint`, `Secp256k1Point`): the additive identity point.
+  `Secp256k1Scalar`, `Secp256r1Base`, `Secp256r1Scalar`, `Curve25519Base`,
+  `Curve25519Scalar`): `0`
+- Curve point types (`JubjubPoint`, `Secp256k1Point`, `Secp256r1Point`,
+  `Curve25519Point`): the additive identity point.
 - `Counter`: a Counter initialized to `0`
 - `Set<`*T*`>`: an empty Set
+- `NumberedSet<`*T*`>`: an empty NumberedSet whose counter is initialized to `0`
 - `Map<`*K*`, `*T*`>`: an empty Map
 - `List<`*T*`>`: an empty List
 - `MerkleTree<`*n*`, `*T*`>`: an empty Merkle tree
 - `HistoricMerkleTree<`*n*`, `*T*`>`: an empty historic Merkle tree
+
+The `Accumulator` type of ledger 10's standard library has no default value, so
+`default<Accumulator>` is a static error.
 
 Compact provides no constructor for the foreign curve point types,
 so `default<`*T*`>` is the only way to create one in circuit.
@@ -2555,6 +2562,7 @@ to be related.
 That is, the type of *e<sub>1</sub>* must be a subtype of the type of *e<sub>2</sub>*,
 or the type of *e<sub>2</sub>* must be a subtype of the type of *e<sub>1</sub>*.
 Otherwise, it is a static error.
+Neither operand of equals or not equals may be an `Accumulator`; that too is a static error.
 
 Less than, greater than, less than or equals, and greater than or equals require
 the types of *e<sub>1</sub>* and *e<sub>2</sub>* to be unsigned integer types.
@@ -2665,7 +2673,8 @@ The binary arithmetic operators are **add** (`+`), **subtract** (`-`) and
 
 Arithmetic expressions require the type of each operand to be a numeric
 type, that is, a `Field`, a `Uint`, one of the foreign field types
-(`Secp256k1Base`, `Secp256k1Scalar`), or a type alias for one of these.
+(`Secp256k1Base`, `Secp256k1Scalar`, `Secp256r1Base`, `Secp256r1Scalar`,
+`Curve25519Base`, `Curve25519Scalar`), or a type alias for one of these.
 When both operands have the same foreign field type, the operation is performed
 modulo that field's modulus and the result has that type; the rules below cover
 the `Field` and `Uint` cases.
@@ -3161,6 +3170,27 @@ not compactible with the declaration of *id* in *T*.
 The static type of a cross-contract call is the declared return type
 of *id* in *T*.
 
+Cross-contract calls resolve the callee's implementation at run time via an
+application-supplied *contract module provider* whose `resolve(address)` returns
+the module deployed at that address, or nothing when the application has no
+binding for it.
+
+Because resolution happens at run time, an application can use different
+implementations of the same contract type at different addresses, and deploying
+a new implementation at an address does not require recompiling its callers.
+
+Before entering the callee, the runtime checks the resolved module against the
+caller's contract type and against the chain.
+The conformance check compares the circuit signatures the contract type declares
+against those the module provides, covering existence, provability, arity,
+argument types and result types; a module that does not implement the contract
+type is reported as such.
+The check covers every circuit the contract type declares, not only the one being
+called, so a module with one non-conforming circuit cannot be called through that
+contract type at all.
+Key agreement follows, checking the called circuit's verifier key and every other
+circuit the two sides have in common.
+
 :::info[Current limitations on cross-contract calls]
 
 A circuit called through a contract value cannot currently call a
@@ -3186,7 +3216,9 @@ Cross-contract calls to pure circuits and others that do not
 require proofs are now prohibited because a proof is required to
 verify that the call is made, and the verifier keys are needed
 to ensure that the proper circuit is being called.
-Declaring a pure circuit in a contract type is a compile-time error.
+Declaring a pure circuit in a contract type is a compile-time error;
+resolving a call to an implementation without a proof is a run-time
+error.
 
 :::
 
@@ -3381,7 +3413,8 @@ Any cast not covered by one of the rules is not allowed.
 #### Casts to and from the other field types
 
 Besides `Field`, Compact has the embedded-curve scalar type `JubjubScalar` and
-the foreign field types `Secp256k1Base` and `Secp256k1Scalar`.
+the foreign field types `Secp256k1Base`, `Secp256k1Scalar`, `Secp256r1Base`,
+`Secp256r1Scalar`, `Curve25519Base` and `Curve25519Scalar`.
 
 - Any cast from `Field` or from a `Uint` type to `JubjubScalar` is allowed and
   cannot cause a dynamic error: the value is reduced modulo the Jubjub scalar
@@ -3396,7 +3429,8 @@ the foreign field types `Secp256k1Base` and `Secp256k1Scalar`.
   little-endian.
 - Any cast from `Bytes<32>` to `JubjubScalar` or one of the foreign field types
   is allowed and cannot cause a dynamic error: the value the byte vector encodes
-  is reduced modulo that field's modulus.  Round-tripping a
+  is reduced modulo that field's modulus.  A cast from `Bytes<64>` to
+  `Curve25519Scalar` is allowed and behaves the same way.  Round-tripping a
   `JubjubScalar` or foreign field value through `Bytes<32>` therefore always
   gives back the same value, while round-tripping a `Bytes<32>` through a
   `JubjubScalar` or foreign field type does so only when the bytes encode an
@@ -3526,15 +3560,18 @@ byte encoding, and emitting a structured `VersionedLogItem` with three fields:
 - `eventType`, identifying the declared event type by its tag, and
 - `data`, containing the byte encoding.
 
-The canonical byte encoding of an event is created via the equivalent of
-`serialize<`*T*`, `*n*`>`.
+The canonical byte encoding of an event is the raw serialized representation.
+This is what `serialize<`*T*`, `*N*`>` produces when *N* is the serialized size of *T*,
+without the two leading version bytes.
+
 A generic `serialize` circuit is defined in the Compact standard library
 along with a `deserialize` counterpart.
 
-While events are serialized implictly via `emit`, they must be deserialized
-explicitly via a call to `deserialize`.
-For example, in the code below, the circuit `deserializeShieldedSpend` can be
-used to decode events emitted by `spend`.
+Events are serialized implicitly by `emit`.
+An event's payload can be decoded in Compact with `deserialize`,
+by prepending the version bytes of the event's type (`[0x0, 0x0]` for serialization format 0.0).
+For example, in the code below,
+the circuit `deserializeShieldedSpend` can be used to decode event payloads emitted by `spend`.
 
 ```compact
 import CompactStandardLibrary;
@@ -3543,7 +3580,7 @@ export circuit spend(n: Bytes<32>): [] {
 }
 
 export circuit deserializeShieldedSpend(x: Bytes<32>): ShieldedSpend {
-  return deserialize<ShieldedSpend, 32>(x);
+  return deserialize<ShieldedSpend, 34>(Bytes [0x0, 0x0, ...x]);
 }
 ```
 
@@ -3715,6 +3752,10 @@ that allow TypeScript DApps to interact with the contract:
 - A class `Contract<PS = any, W extends Witnesses<PS> = Witnesses<PS>>`, which
   provides access to implementations of all circuits exported from the contract's
   top level as well as a mechanism for creating initial public and private state.
+- A `declaredInterfaces` table giving, for each contract type the contract calls
+  through, the circuit signatures that type declares.
+- A `circuitSignatures` table giving the signatures of the contract's own
+  circuits.
 - A `Ledger` type and corresponding `ledger` object
   `ledger(state: runtime.StateValue | runtime.ChargedState): Ledger`
   that provides accessors for each ledger field that supports the `read`
@@ -3747,8 +3788,10 @@ of their declared types.
 Wherever the type parameter `PS` appears, the TypeScript use site should
 supply the type of the contract's private state.
 
-References to `runtime` refer to the `@midnight-ntwrk/compact-runtime` library, which
+References to `runtime` refer to the `@midnightntwrk/compact-runtime-v1` library, which
 all contracts depend upon and which implements key built-in behaviors.
+A contract compiled with `--feature-ledger-10` depends instead upon
+`@midnightntwrk/compact-runtime-v2`, which has the same API.
 The `runtime` types mentioned here are described
 in [Compact runtime API](/api-reference/compact-runtime).
 
