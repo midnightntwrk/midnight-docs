@@ -74,7 +74,7 @@ export async function prepareSponsoredCall<
 ): Promise<string> {
   const unsubmitted = await createUnprovenCallTx<C, PCK>(providers, call);
 
-  // Proving happens here, on the user's side — which is why the secret that
+  // Proving happens here, on the user's side, which is why the secret that
   // authenticates the caller never reaches the sponsor.
   const unboundTx = await providers.proofProvider.proveTx(unsubmitted.private.unprovenTx);
 
@@ -130,6 +130,28 @@ The user proves, balances, signs, and finalizes **first**. Because the sponsor r
 :::warning Follow this exact ordering
 If the user hands over an unbalanced or unsigned transaction, the receiving side could reshape it. Balance, sign, and finalize on the user's side before anything leaves the user's machine.
 :::
+
+## Sponsor several transactions at once
+
+A sponsor service often gets requests from many users at the same time. How many of them it can pay for at once depends on how many DUST UTXOs the sponsor wallet holds, not on its DUST balance.
+
+**Each NIGHT UTXO backs one DUST UTXO.** When NIGHT arrives at a registered NIGHT address, the ledger creates one DUST UTXO for each NIGHT output.
+
+**A fee payment ties up a DUST UTXO for at least a block.** Paying a fee spends a whole DUST UTXO and creates a successor with the remaining value. The sponsor wallet locks the spent UTXO from the moment it adds the fee until it has synced the block that holds the transaction. The successor can't pay a fee before then either. A DUST spend proves its input against the DUST commitment tree as the ledger records it at the end of a block. While the wallet has locked every DUST UTXO, `addDustFeesAndFinalize` in the reference example rejects with `Insufficient Funds: could not balance dust`.
+
+A lock can also end without a block. If the node rejects the transaction when the wallet submits it, the wallet releases the lock. If the transaction never lands and no rejection says so, the lock lasts until the transaction's TTL passes. The reference example sets a TTL of one hour, so one dropped transaction can hold a DUST UTXO for up to an hour. A shorter TTL frees it sooner.
+
+**One fee can take several DUST UTXOs.** The wallet adds DUST UTXOs until they cover the fee. That makes the number of DUST UTXOs a ceiling on the transactions you can sponsor at once, not a guarantee.
+
+To sponsor more transactions at once, split the sponsor's NIGHT into more UTXOs. Send one transfer with several NIGHT outputs to the sponsor wallet's own address. Each output gets its own DUST UTXO. [Sending several transactions from one wallet](./manage-dust#sending-several-transactions-from-one-wallet) shows the code. Plan for these side effects:
+
+- The transfer spends the NIGHT UTXOs that it takes as inputs, so their DUST UTXOs start to decay.
+- Each new DUST UTXO starts from zero. It can pay a fee only after it has generated enough DUST to cover one, and its cap is proportional to the NIGHT in its output. Until then, a fee step can reject with `Insufficient Funds: could not balance dust`, or with `Insufficient Funds: the configured coin selection declined the remaining N dust coin(s)` while the remaining DUST UTXOs are worth nothing.
+- Many new, nearly empty DUST UTXOs can put more DUST spends into one fee than the proof server queue holds. Proving then fails with `Job Queue full`. See [DUST troubleshooting](./manage-dust#dust-troubleshooting).
+
+**One registration covers the whole wallet.** A registration links a NIGHT address to one DUST address, and every NIGHT UTXO at that NIGHT address generates DUST for that DUST address. A wallet built with `WalletFacade` has one NIGHT address, so all of its DUST goes to one DUST address. To keep separate pools of DUST, use a separate wallet for each pool.
+
+**Run one wallet instance per seed.** A lock exists only in the wallet instance that added the fee. If you run several sponsor processes, give each one its own seed. Two instances on one seed can pick the same DUST UTXO, and the node rejects the second transaction, usually as `DustDoubleSpend`. See [DUST troubleshooting](./manage-dust#dust-troubleshooting).
 
 ## Run the reference example
 
