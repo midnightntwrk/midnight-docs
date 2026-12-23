@@ -51,6 +51,7 @@ const onchainRuntime = (pins) => {
 const MAP = [
   ['Compact devtools', at('compact', 'cli')],
   ['Compact toolchain', at('compact', 'compiler')],
+  ['Compact runtime', at('npm', 'compact-runtime')],
   ['On-chain runtime', onchainRuntime],
   ['Wallet SDK', at('npm', 'wallet-sdk')],
   ['Midnight.js', at('npm', 'midnight-js')],
