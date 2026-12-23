@@ -71,7 +71,7 @@ const releases = [
     date: '2 October 2026',
     summary: 'Security patch for critical advisory GHSA-wr7g-rr4v-jmj8: stricter validity rules for contract call transcripts',
     details: [
-      'Preprod ran ledger 8.1.3 until its ledger 9 upgrade on 9 November 2026. Mainnet and Preprod now run ledger 9.1.0.2 on node 2.1.300, and Preview runs ledger 9.1.0.1 on node 2.1.101.',
+      'Preprod ran ledger 8.1.3 until its ledger 9 upgrade on 9 November 2026. Mainnet, Preview, and Preprod now run ledger 9.1.0.2 on node 2.1.300.',
       'Before this release, an attacker could get past the one-time checks of a smart contract, for example to claim the same payout more than once.',
       'Contract call transcripts must use canonical field values in `push`, `pushs`, and `idx`-style path keys. A Merkle tree in `push` or `pushs` must be empty, and transcripts cannot contain `noop` with a count of 0.',
       'A node on 8.1.3 rejects some contract calls that a node on 8.1.2 accepts, so every block producer should run 8.1.3. Node 1.0.400 includes it.',
