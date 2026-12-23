@@ -13,10 +13,12 @@
 // lags). This script doesn't decide which side is right. It reports every
 // difference so a person can.
 //
-// Every network is compared. midnight-examples' sync-docs-matrix workflow writes
-// the client pins into all three columns, so a hand edit or a failed sync in any
-// column shows up here. The node and indexer aren't compared: toolchain.json pins
-// the images for the examples' local devnet, not what each network runs.
+// Every network is compared, in support-matrix.json and in the three tables in
+// support-matrix.mdx, the page people read. midnight-examples' sync-docs-matrix
+// workflow writes the client pins into all three columns of both files, so a
+// hand edit or a failed sync in either one shows up here. The node and indexer
+// aren't compared: toolchain.json pins the images for the examples' local
+// devnet, not what each network runs.
 //
 // When there's drift, the script keeps one open issue (title below) up to
 // date with the current table. When the drift clears, it closes that issue.
@@ -35,6 +37,7 @@ const EXAMPLES_REPO = 'midnightntwrk/midnight-examples';
 const TOKEN = process.env.GITHUB_TOKEN;
 const DRY_RUN = process.env.DRY_RUN === '1';
 const MATRIX = 'docs/relnotes/support-matrix.json';
+const PAGE = 'docs/relnotes/support-matrix.mdx';
 const NETWORKS = ['preview', 'preprod', 'mainnet'];
 const ISSUE_TITLE = 'Support matrix drift: midnight-examples pins differ';
 
@@ -78,26 +81,43 @@ async function loadToolchain() {
   return JSON.parse(Buffer.from(file.content, 'base64').toString('utf8'));
 }
 
-export function findDrift(matrix, pins) {
+// The page has one table per network, under "## Preview support matrix" and so
+// on. Returns each row's Version cell: { preview: { 'Compact runtime': '0.22.0' } }.
+export function readTables(mdx) {
+  const tables = {};
+  let network;
+  for (const line of mdx.split('\n')) {
+    if (line.startsWith('## ')) network = /^## (\w+) support matrix\s*$/.exec(line)?.[1].toLowerCase();
+    if (!network || !line.startsWith('|')) continue;
+    const [, , component, version] = line.split('|').map((cell) => cell.trim());
+    // "Compact devtools (`compact`)" is the "Compact devtools" row.
+    if (component && version) (tables[network] ??= {})[component.replace(/ \(`[^`]*`\)$/, '')] = version;
+  }
+  return tables;
+}
+
+export function findDrift(matrix, pins, tables) {
   const rows = [];
   for (const [component, read] of MAP) {
     const entry = matrix.components.find((c) => c.component === component);
     const pinned = read(pins);
     if (!entry || pinned == null) {
-      rows.push({ component, network: '-', docs: entry ? 'present' : 'missing', examples: pinned ?? 'missing', note: 'not compared' });
+      const onPage = NETWORKS.some((network) => tables[network]?.[component]);
+      rows.push({ component, network: '-', json: entry ? 'present' : 'missing', mdx: onPage ? 'present' : 'missing', examples: pinned ?? 'missing', note: 'not compared' });
       continue;
     }
     for (const network of NETWORKS) {
-      const docs = entry.versions?.[network]?.version;
-      if (docs !== pinned) rows.push({ component, network, docs: docs ?? 'none', examples: pinned });
+      const json = entry.versions?.[network]?.version;
+      const mdx = tables[network]?.[component];
+      if (json !== pinned || mdx !== pinned) rows.push({ component, network, json: json ?? 'none', mdx: mdx ?? 'none', examples: pinned });
     }
   }
   return rows;
 }
 
 function table(rows) {
-  const lines = ['| Component | Network | Docs matrix | midnight-examples |', '| --- | --- | --- | --- |'];
-  for (const r of rows) lines.push(`| ${r.component} | ${r.network} | ${r.docs} | ${r.examples}${r.note ? ` (${r.note})` : ''} |`);
+  const lines = ['| Component | Network | support-matrix.json | support-matrix.mdx | midnight-examples |', '| --- | --- | --- | --- | --- |'];
+  for (const r of rows) lines.push(`| ${r.component} | ${r.network} | ${r.json} | ${r.mdx} | ${r.examples}${r.note ? ` (${r.note})` : ''} |`);
   return lines.join('\n');
 }
 
@@ -107,12 +127,14 @@ async function main() {
     process.exit(1);
   }
   const matrix = JSON.parse(readFileSync(MATRIX, 'utf8'));
+  const tables = readTables(readFileSync(PAGE, 'utf8'));
   const pins = await loadToolchain();
-  const rows = findDrift(matrix, pins);
+  const rows = findDrift(matrix, pins, tables);
   const source = `https://github.com/${EXAMPLES_REPO}/blob/main/toolchain.json`;
+  const link = (file) => `[${file}](https://github.com/${DOCS_REPO}/blob/main/${file})`;
 
   const summary = rows.length
-    ? `${rows.length} difference(s) between [${MATRIX}](https://github.com/${DOCS_REPO}/blob/main/${MATRIX}) and [midnight-examples toolchain.json](${source}):\n\n${table(rows)}`
+    ? `${rows.length} difference(s) between the support matrix (${link(MATRIX)}, ${link(PAGE)}) and [midnight-examples toolchain.json](${source}):\n\n${table(rows)}`
     : 'The support matrix matches the midnight-examples pins on Preview, Preprod, and Mainnet.';
   console.log(summary);
   if (process.env.GITHUB_STEP_SUMMARY && existsSync(process.env.GITHUB_STEP_SUMMARY)) {
@@ -133,7 +155,7 @@ async function main() {
   }
 
   const body = [
-    'midnight-examples pins the versions it tests together in `toolchain.json`. These rows differ from the docs support matrix.',
+    'midnight-examples pins the versions it tests together in `toolchain.json`. These rows differ from the docs support matrix, in `support-matrix.json`, in the tables in `support-matrix.mdx`, or in both.',
     '',
     table(rows),
     '',
