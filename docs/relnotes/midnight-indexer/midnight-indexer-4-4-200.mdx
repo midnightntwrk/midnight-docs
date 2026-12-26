@@ -1,0 +1,83 @@
+---
+SPDX-License-Identifier: Apache-2.0
+copyright: This file is part of midnight-docs. Copyright (C) Midnight Foundation. Licensed under the Apache License, Version 2.0 (the "License"); You may not use this file except in compliance with the License. You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2.0 Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations under the License.
+title: Midnight Indexer v4.4.200 release notes
+displayed_sidebar: sidebar
+description: Release notes for Midnight Indexer v4.4.200, the indexer for node 2.1.300 on Mainnet, Preview, and Preprod. Fixes two security issues. No re-index from 4.4.101.
+toc_max_heading_level: 2
+---
+
+* **Version**: v4.4.200
+* **Date**: December 15, 2026
+* **Paired node**: 2.1.300
+* **Paired ledger**: 9.1.0.2
+* **Environment**: Mainnet, Preview, Preprod
+
+---
+
+## High-level summary
+
+Midnight Indexer 4.4.200 is a patch release on the 4.4 line. It supports node 2.1.300 and its runtime, which Mainnet and Preprod now run, and it still reads blocks from runtime 2.1.100. It's the only supported indexer version on Mainnet, Preview, and Preprod.
+
+The release also fixes two security issues that could stop the indexer, cuts chain-indexer's memory use, and speeds up sync on long chains. Upgrading from 4.4.101 doesn't need a re-index, but a one-time backfill runs on first start.
+
+---
+
+## Audience
+
+This release note is relevant for:
+
+- Operators who run their own Midnight Indexer against Mainnet, Preview, or Preprod
+- Wallet and DApp developers who query a self-hosted indexer
+
+If you use a hosted indexer, check with your provider that it runs 4.4.200. The GraphQL API is unchanged since 4.4.101, so clients don't need to change.
+
+---
+
+## What changed
+
+- Supports node 2.1.300 and runtime 2.1.300. One decoder reads blocks from both runtime 2.1.100 and 2.1.300, so the blocks Mainnet produced before 2.1.300 was enacted still index.
+- Checks the indexer's whole ledger state against the node's `StateKey` on every block, and halts with `ledger state root mismatch` on any difference. The indexer no longer needs the node to load historical ledger states, so a resync from genesis works against a node that garbage-collects them.
+- Keeps contract state history out of garbage collection.
+- Cuts chain-indexer memory growth. On Mainnet, the peak heap drops from about 2,150 MB to about 700 MB.
+- Speeds up sync and garbage collection on long chains.
+- Fixes WebSocket subprotocol negotiation in indexer-api, and a slow spent-UTXO update in the standalone indexer.
+- Uses jemalloc on Linux and exports allocator metrics.
+- Takes every ledger crate from crates.io, and updates dependencies and the Debian runtime packages for security fixes.
+
+---
+
+## Security fixes
+
+- [GHSA-vrgp-256g-vfv9](https://github.com/midnightntwrk/midnight-indexer/security/advisories/GHSA-vrgp-256g-vfv9): a deeply nested GraphQL document could terminate indexer-api, over HTTP and WebSocket. Documents nested deeper than 64 levels are now rejected before parsing, and the 1 MiB request body limit applies to WebSocket frames, messages, and inflated payloads.
+- [GHSA-v4w8-8x89-q4wh](https://github.com/midnightntwrk/midnight-indexer/security/advisories/GHSA-v4w8-8x89-q4wh): a `ClaimRewards` transaction resubmitted after its replay protection expired could create an unshielded UTXO with the identifier of a spent one, and chain-indexer then stopped indexing at that block. Unshielded UTXO identifiers now need to be unique only among unspent UTXOs.
+
+---
+
+## Breaking changes
+
+None. The GraphQL schema is unchanged since 4.4.101.
+
+---
+
+## Upgrade notes
+
+:::caution[Plan a maintenance window]
+Upgrading from 4.4.101 doesn't need a re-index. On first start, a one-time backfill pins the contract state history that is already stored. It takes from a few minutes to several hours, depending on the network. It logs progress every 30 seconds and resumes if you stop the indexer.
+:::
+
+- Replace the images you run with their 4.4.200 tags: the four cloud-mode images, or `indexer-standalone`. Database migrations run on startup.
+- Mainnet and Preprod already run node 2.1.300, which 4.4.101 doesn't support, and 4.4.101 lacks the two security fixes, so upgrade every indexer now.
+- If chain-indexer halts with `ledger state root mismatch` at the first block it indexes after the upgrade, the stored ledger state had already diverged. Re-index from genesis with 4.4.200.
+- On Postgres, the unshielded UTXO migration blocks writes to `unshielded_utxos`, but not reads, while it builds its index. On SQLite, it rebuilds the table.
+- Rolling back to 4.4.101 means removing this release's migrations from `_sqlx_migrations` by hand. See the [GitHub release](https://github.com/midnightntwrk/midnight-indexer/releases/tag/v4.4.200) for the versions.
+- Cloud mode is deprecated. 4.5.0 removes the separate images backed by PostgreSQL and NATS, and a single `midnight-indexer` image, renamed from `indexer-standalone`, runs every component on SQLite.
+
+---
+
+## Links and references
+
+- **GitHub release**: [v4.4.200 on GitHub](https://github.com/midnightntwrk/midnight-indexer/releases/tag/v4.4.200)
+- **Previous release**: [Midnight Indexer v4.4.101 release notes](/relnotes/midnight-indexer/midnight-indexer-4-4-101)
+- **API reference**: [Midnight Indexer API v4](/api-reference/midnight-indexer/)
+- **Docker images**: [Chain Indexer](https://hub.docker.com/r/midnightntwrk/chain-indexer), [Indexer API](https://hub.docker.com/r/midnightntwrk/indexer-api), [Wallet Indexer](https://hub.docker.com/r/midnightntwrk/wallet-indexer), [Indexer Standalone](https://hub.docker.com/r/midnightntwrk/indexer-standalone), [SPO Indexer](https://hub.docker.com/r/midnightntwrk/spo-indexer)
