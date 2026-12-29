@@ -14,7 +14,7 @@ tags: [midnight, effectstream, indexing, dapp, ledger]
 
 Use this guide to build an indexer for a Midnight contract. An indexer watches the contract's public state, keeps its own records, and answers questions the chain does not.
 
-The procedures target the `preview` network and a contract you need not deploy, so the whole guide runs with no local stack. Reading one chain is the smallest thing [EffectStream](https://effectstream.github.io/docs/) does; [Additional resources](#additional-resources) points to the cross-chain path.
+The procedures watch a counter contract on the `preview` network through the hosted indexer, so the guide needs no local stack. Reading one chain is the smallest thing [EffectStream](https://effectstream.github.io/docs/) does; [Additional resources](#additional-resources) points to the cross-chain path.
 
 :::warning[Community-maintained, not officially supported]
 
@@ -28,13 +28,14 @@ These apply to every procedure in this guide:
 
 - [Bun](https://bun.sh). EffectStream runs TypeScript directly and uses Bun as its package manager. See [Set up Bun for Midnight development](/how-to/bun-runtime-midnight).
 - Network access to the hosted `preview` indexer listed in the [environment reference](./networks-and-environments#environment-reference).
+- The address of a counter contract on `preview` whose first ledger field is `round: Counter`. [Deploying and calling a contract from a browser DApp](./browser-dapp) deploys one. That guide targets Preprod by default, so set `VITE_NETWORK_ID=preview` and the Preview indexer in its `.env.local` file, and set Lace to Preview. You can call your own contract, so you can watch the node react.
 - `curl`, or any HTTP client, for the verification steps.
 
 These procedures read from a hosted indexer over HTTPS, so they need no Docker, no Midnight node, no proof server, and no Compact toolchain.
 
 :::note[Keep the pinned SDK version]
 
-This guide pins `@effectstream/node-sdk` to `0.104.3`, the version npm's `midnight-1` tag points to. That release builds on the ledger 8 packages in the [support matrix](../relnotes/support-matrix), such as Midnight.js 4.1.1. Preview, Preprod, and Mainnet now run ledger 9, and ledger 8 packages can't transact on them. The newest release on npm, the `0.200` line, depends on ledger 9 prereleases.
+This guide pins `@effectstream/node-sdk` to `0.301.1`, the version npm's `latest` tag points to. It reads ledger 9 contract state, which Preview, Preprod, and Mainnet run. Older lines don't fit those networks. The `0.104` line, which npm's `midnight-1` tag still points to, uses ledger 8 packages. The `0.200` line uses ledger 9 prereleases.
 
 :::
 
@@ -52,7 +53,7 @@ Reading the ledger has two consequences. A change reaches your code only after s
 {/* _mod-docs-content-type: PROCEDURE */}
 ## Run the indexer
 
-Build and run a node that watches a Midnight contract and prints each state change. The contract used here is a counter already running on `preview`, so you deploy nothing.
+Build and run a node that watches a Midnight contract and prints each state change. The contract is your counter on `preview`.
 
 ### Procedure
 
@@ -66,7 +67,7 @@ Build and run a node that watches a Midnight contract and prints each state chan
        "start": "bun index.ts"
      },
      "dependencies": {
-       "@effectstream/node-sdk": "0.104.3"
+       "@effectstream/node-sdk": "0.301.1"
      }
    }
    ```
@@ -77,7 +78,7 @@ Build and run a node that watches a Midnight contract and prints each state chan
    bun install
    ```
 
-3. Create `index.ts` alongside `package.json`. A single `runNode` call describes the whole node, taking a name, a database, the sources to watch, and one transition function per source:
+3. Create `index.ts` alongside `package.json`. A single `runNode` call describes the whole node, taking a name, a database, the sources to watch, and one transition function per source. Replace `<CONTRACT_ADDRESS>` with your counter's address:
 
    ```typescript title="index.ts"
    import { midnightContract, pglite, runNode } from "@effectstream/node-sdk";
@@ -88,7 +89,8 @@ Build and run a node that watches a Midnight contract and prints each state chan
      sources: {
        counter: midnightContract({
          network: "preview",
-         address: "c1a9ec7c4d2566f59456fd915a0438bf4dc9b8671d4c2308d30af796c51ad20f",
+         indexer: "https://indexer.preview.midnight.network/api/v4/graphql",
+         address: "<CONTRACT_ADDRESS>",
          startBlockHeight: "latest",
          ledger: { round: "uint128" },
        }),
@@ -101,7 +103,7 @@ Build and run a node that watches a Midnight contract and prints each state chan
    });
    ```
 
-   `pglite()` gives the node an embedded PostgreSQL-compatible database, held in memory unless you pass a `dataDir`. The `sources` key, `counter` here, is yours to choose, and `transitions` reuses it so the two stay paired. Setting `network` selects the hosted indexer, and `address` takes the contract's 64-character hex address with no `0x` prefix. `startBlockHeight` takes `"latest"` to begin at the block the indexer is on, or a block number to replay from that height. [What the ledger schema can read](#what-the-ledger-schema-can-read) covers the `ledger` option, and whether it works for the contract you have in mind.
+   `pglite()` gives the node an embedded PostgreSQL-compatible database, held in memory unless you pass a `dataDir`. The `sources` key, `counter` here, is yours to choose, and `transitions` reuses it so the two stay paired. `indexer` sets the indexer the node reads. Leave it out and EffectStream uses Blockfrost, which needs a project token in `MIDNIGHT_BLOCKFROST_PROJECT_ID`. The Midnight-hosted `preview` indexer needs no token. `address` takes the contract's 64-character hex address with no `0x` prefix. `startBlockHeight` takes `"latest"` to begin at the block the indexer is on, or a block number to replay from that height. [What the ledger schema can read](#what-the-ledger-schema-can-read) covers the `ledger` option, and whether it works for the contract you have in mind.
 
 4. Start the node:
 
@@ -113,7 +115,7 @@ Build and run a node that watches a Midnight contract and prints each state chan
 
 :::tip Replay history instead of waiting for a call
 
-A transition fires on state changes, not on blocks, so a quiet contract prints nothing. `startBlockHeight` takes a block number to replay from that height instead of starting at the tip. The node then fetches every block from that height to the tip, in batches of ten with one indexer request per block, before the first transition fires. Replay therefore only suits a call made recently. The hosted indexer answers `403 Forbidden` to a client that fetches too much, too fast, which a long replay does. Find the block of a contract's most recent call with the indexer's [`contractAction` query](/api-reference/midnight-indexer/operations/queries/contract-action). The counter used in this guide was last called at block 377864, which is too far behind the tip to replay. To watch a transition, point the node at a contract you can call yourself.
+A transition fires on state changes, not on blocks, so a quiet contract prints nothing. `startBlockHeight` takes a block number to replay from that height instead of starting at the tip. The node then fetches every block from that height to the tip, in batches of ten with one indexer request per block, before the first transition fires. Replay therefore only suits a call made recently. The hosted indexer answers `403 Forbidden` to a client that fetches too much, too fast, which a long replay does. To watch a transition, call your counter, then find the block of that call with the indexer's [`contractAction` query](/api-reference/midnight-indexer/operations/queries/contract-action). Replay from a height just before it.
 
 :::
 
@@ -124,14 +126,14 @@ The node connects to `preview`, starts its HTTP server, and logs each block it f
 ```text
 [MidnightClient] Using indexer https://indexer.preview.midnight.network/api/v4/graphql (network: preview)
 Paima Engine HTTP server running on http://127.0.0.1:9999
-[Midnight:preview] Fetching blocks from 788014 to 788014.
-10:20:19 INFO effectstream-sync-block-merge: finalized block 1 @ undefined... | {"clock":[1,1]}
-10:20:21 INFO effectstream-sync-block-merge: finalized block 3 @ undefined... | {"clock":[3,3],"midnight-counter":[788014,788014]}
+[Midnight:preview] Fetching blocks from 539226 to 539226.
+13:51:30 INFO effectstream-sync-block-merge: finalized block 1 @ undefined... | {"clock":[1,1]}
+13:51:33 INFO effectstream-sync-block-merge: finalized block 4 @ undefined... | {"clock":[4,4],"midnight-counter":[539226,539226]}
 ```
 
 The `finalized block` numbers are EffectStream's own clock, which starts at 1 on an empty database, and `@ undefined` fills the slot where a merged block hash would go. The Midnight height is the `midnight-counter` pair, which appears on the ticks that carried a Midnight block. Your heights differ.
 
-A `round N at block M` line appears whenever the contract's state changes. A contract nobody is calling produces no such line, which is the case the tip above covers.
+A `round N at block M` line appears whenever the contract's state changes. Call `increment` on your counter, and a line appears after several blocks of confirmation. A contract nobody is calling produces no such line.
 
 {/* _mod-docs-content-type: CONCEPT */}
 ## What the ledger schema can read
@@ -202,7 +204,8 @@ Expose what the node records so the rest of your application can read it. `runNo
      sources: {
        counter: midnightContract({
          network: "preview",
-         address: "c1a9ec7c4d2566f59456fd915a0438bf4dc9b8671d4c2308d30af796c51ad20f",
+         indexer: "https://indexer.preview.midnight.network/api/v4/graphql",
+         address: "<CONTRACT_ADDRESS>",
          startBlockHeight: "latest",
          ledger: { round: "uint128" },
        }),
@@ -224,7 +227,7 @@ Expose what the node records so the rest of your application can read it. `runNo
 
 :::caution Choose the database mode deliberately
 
-`pglite()` holds data in memory by default, so every run starts at the chain tip and misses whatever happened while the node was down. Passing `pglite({ dataDir: "./data" })` stores the database on disk, so a restart can resume from the block height it recorded. With `0.104.3`, the first restart after the node creates the directory still starts at the tip, and later restarts resume. Confirm that your node resumes before you rely on it.
+`pglite()` holds data in memory by default, so every run starts at the chain tip and misses whatever happened while the node was down. Passing `pglite({ dataDir: "./data" })` stores the database on disk, so a restart can resume from the block height it recorded. With `0.301.1`, the first restart after the node creates the directory still starts at the tip, and later restarts resume. Confirm that your node resumes before you rely on it.
 
 :::
 
@@ -250,6 +253,7 @@ This table lists the failures you may hit on this guide's path, with their fixes
 | Install fails resolving a package that imports itself by name | Bun's auto-install cache created no `node_modules` anchor | Run `bun install` before `bun start` |
 | The first transition takes far longer than expected | EffectStream holds each change for several blocks of confirmation | Wait. The delay keeps the database consistent with settled state |
 | A comparison against a decoded number never matches | Unsigned integers decode to decimal strings, not numbers | Convert with `BigInt(state.field)` before comparing |
+| The node stops with `The default Midnight preview indexer is hosted by Blockfrost and needs a project token` | The source has no `indexer` option, so EffectStream picked the Blockfrost indexer, and `MIDNIGHT_BLOCKFROST_PROJECT_ID` is not set | Add the `indexer` option, as in [Run the indexer](#run-the-indexer), or set the token |
 | The node stops with `Unable to read the Midnight preview tip: 403 Forbidden` | The hosted indexer is refusing your client, which happens when a replay fetches too many blocks too fast | Wait before retrying, and replay only from a height close to the tip |
 | Parse error naming an array where a scalar belongs | A `List`, `MerkleTree`, or `HistoricMerkleTree` sits at a schema position | Use the compiler-generated decoder, or reorder the ledger if you control the contract; see [What the ledger schema can read](#what-the-ledger-schema-can-read) |
 

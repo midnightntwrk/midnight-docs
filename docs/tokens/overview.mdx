@@ -28,7 +28,7 @@ Midnight's dual ledger lets tokens exist in two forms:
 - **Shielded**: private state where wallet addresses and transaction details stay confidential. DUST is always shielded, as are tokens minted with `mintShieldedToken`.
 - **Unshielded**: public state visible on the ledger, similar to transparent blockchains. NIGHT is always unshielded, as are tokens minted with `mintUnshieldedToken`.
 
-A token's privacy comes from its token type, not from the address that holds it. NIGHT is an unshielded token: its balances and transfers are always public, and holding NIGHT at a shielded address does not make it private. There is no mechanism to move a token between shielded and unshielded state, shielded and unshielded tokens are distinct token types, tracked in separate pools. For code examples of shielded and unshielded token transfers in Compact, see [Token transfers](/examples/contracts/token-transfers).
+A token's privacy comes from its token type, not from the address that holds it. NIGHT is an unshielded token: its balances and transfers are always public, and holding NIGHT at a shielded address does not make it private. You can't move a token between shielded and unshielded state. Shielded and unshielded tokens are distinct token types, tracked in separate pools.
 
 ## Custom tokens
 
@@ -71,9 +71,16 @@ The payment and the contract's balance are public. To pay out, check the balance
 
 The [Private Party tutorial](/tutorials/private-party/smart-contract#check-in-crossing-the-boundary) takes an entry fee in NIGHT this way and pays the organizer with `sendUnshielded`.
 
-:::caution[Receiving NIGHT fails on Mainnet today]
+:::caution[Moving NIGHT through a contract fails on Mainnet today]
 
-With a wallet that signs its unshielded inputs, `payEntryFee` works on Preview, Preprod, and a local network, but it fails on Mainnet. Most Mainnet NIGHT is still held on Cardano as cNIGHT, so the caller's wallet has no NIGHT on Midnight to pay into the contract, and a contract holds none to pay out with `sendUnshielded`. For details, see the caution in the [token transfers example](/examples/contracts/token-transfers).
+With a wallet that signs its unshielded inputs, `payEntryFee` works on Preview, Preprod, and a local network, but it fails on Mainnet. Most Mainnet NIGHT is still held on Cardano as cNIGHT. Registering cNIGHT generates DUST for fees, but it doesn't put NIGHT in a wallet on Midnight. A wallet funded through cNIGHT has no NIGHT to pay into the contract, and the contract holds none to pay out with `sendUnshielded`.
+
+- Receiving fails in the caller's wallet with `Wallet.InsufficientFunds: Insufficient funds`, before the wallet submits anything.
+- Sending fails at the node with `1010: Invalid Transaction: Custom error: 194` (`BalanceCheckOutOfBounds`). A circuit that checks the balance first with `unshieldedBalanceGte` fails earlier, with its own assert message, and nothing reaches the node.
+
+Midnight.js reports the wallet error and the node error as a `ProviderFailedError` (`balanceTx rejected the transaction` or `submitTx rejected the transaction`). The messages in the list sit further down the error's `cause` chain.
+
+To find the circuits in a contract that move NIGHT, see the [NIGHT on Mainnet runbook](https://github.com/midnightntwrk/servicedesk/blob/main/runbooks/contract-native-night-mainnet-runbook/contract-native-night-mainnet-runbook.md). For how Mainnet funding works, see [Funding and transaction cost](/guides/networks-and-environments#funding-and-transaction-cost).
 
 :::
 
@@ -166,7 +173,6 @@ Every transaction on Midnight requires DUST. On a fresh wallet, DUST generation 
 - [Dual-component tokenomics](/concepts/dual-component-tokenomics): the economic model behind NIGHT and DUST
 - [DUST architecture](/concepts/dust-architecture): generation, decay, registration, and protocol parameters
 - [Ledgers](/concepts/ledgers): the UTXO-based ledger and how it represents tokens
-- [Token transfers example](/examples/contracts/token-transfers): shielded and unshielded transfer code in Compact
 - [Private Party tutorial](/tutorials/private-party): a contract that takes NIGHT entry fees with `receiveUnshielded` and pays them out with `sendUnshielded`
 - [Private Tip Jar tutorial](/tutorials/private-tip-jar): a contract that receives shielded tips, stores them with `insertCoin`, and spends them later with `sendShielded`
 - [Compact standard library](/compact/standard-library/): token management functions

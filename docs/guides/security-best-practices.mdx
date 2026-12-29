@@ -55,6 +55,27 @@ What a chain observer can and cannot see for any transaction. Consult it when de
 
 Wrapping a value in `disclose()` does not publish it. `disclose()` clears the compiler's private-data check so the value may leave the circuit through a ledger write, a return from an exported circuit, or a contract-to-contract call. A ledger write is visible on-chain. A return value is not written to the ledger or readable in the transaction; only a randomized commitment to the call's inputs and outputs is. The compiler still requires `disclose()` to return a value that comes from a witness function, because the value leaves the circuit, to your DApp or to a calling contract.
 
+{/* _mod-docs-content-type: REFERENCE */}
+## What the disclosure check catches
+
+The compiler tracks private data through your contract. Private data is a witness return value, an argument to an exported circuit, or a constructor argument. If that data, or anything computed from it, can reach the ledger or leave through a return without `disclose()`, compilation fails. The error names the witness or parameter that holds the private value, says how the value would leak, and shows the path it took. Compact toolchain 0.37.0 rejects each of these without `disclose()`:
+
+- Writing a witness value, or an argument of an exported circuit, to a ledger field.
+- Writing a hash of a witness value to a ledger field. `persistentHash` doesn't clear the check.
+- Passing a witness value to a ledger operation, such as `Set.member()`, even if you disclose only the result.
+- Returning a witness value from an exported circuit.
+- Running a ledger operation inside an `if` whose condition depends on a witness value. Whether the operation ran reveals the condition.
+- Writing the result of a comparison with a witness value to the ledger, even when a helper circuit computes it.
+
+The check asks only whether you declared each disclosure. It can't judge the following, so review them yourself:
+
+- **Whether a disclosure is wise.** `disclose()` accepts any value, including a raw secret. Once you wrap a value, the compiler stops asking about it.
+- **Whether someone can reverse a disclosed hash.** Say you disclose the hash of a value from a small range, such as an age or a vote. Anyone can recover the value by hashing every candidate.
+- **Commitment randomness.** A `persistentCommit` or `transientCommit` result can reach the ledger without `disclose()`, because the compiler assumes the randomness is random. It doesn't check that: a commitment with fixed randomness such as `pad(32, "fixed")` compiles too, and anyone can test guesses against it.
+- **What an `assert` reveals.** An `assert` on a witness value needs no `disclose()`. A circuit can't produce a valid proof when an assert fails, so every transaction that lands shows that its asserts held.
+- **Timing and metadata.** Which contract and circuit a transaction calls, and when it lands, are visible whatever the circuit does. See [On-chain visibility](#on-chain-visibility).
+- **Off-chain code.** Witnesses are TypeScript functions in your DApp. The compiler sees only how the circuit uses their return values, not what the functions log, store, or send elsewhere. The same goes for the proof server, the indexer, and the wallet. See [The Midnight security threat model](#the-midnight-security-threat-model).
+
 {/* _mod-docs-content-type: PROCEDURE */}
 ## Authenticating a caller with a derived identity
 
@@ -177,6 +198,12 @@ describe('access control', () => {
       Tests  2 passed (2)
 ```
 
+### Derived identity resources
+
+- [Leaderboard smart contract](../tutorials/leaderboard/smart-contract): stores a hash of the player's secret with each score, then proves ownership of a score without revealing the secret.
+- [Battleship smart contract](../tutorials/battleship/smart-contract): identifies each player by a hash of a secret key and checks that identity before every move.
+- [ZK Loan smart contract](../tutorials/zk-loan/smart-contract): derives a borrower identity and an admin identity from one secret, with a different domain separator for each.
+
 {/* _mod-docs-content-type: PROCEDURE */}
 ## Restricting a circuit to a group
 
@@ -271,6 +298,10 @@ describe('group membership', () => {
       Tests  2 passed (2)
 ```
 
+### Group membership resources
+
+- [Voting example in midnight-examples](https://github.com/midnightntwrk/midnight-examples/tree/main/examples/voting): voters prove they are on an allowlist stored in a Merkle tree, and an assert binds each path to the caller's key.
+
 {/* _mod-docs-content-type: REFERENCE */}
 ## Compact arithmetic behavior
 
@@ -314,7 +345,7 @@ Never compute on unchecked inputs. Compact fails safe on arithmetic, but you sti
    }
    ```
 
-For the full set of validation patterns, see [input validation and access control](../compact/smart-contract-security#input-validation-and-access-control). For how addition and subtraction fail, see [Compact arithmetic behavior](#compact-arithmetic-behavior).
+For the full set of validation patterns, see [input validation and access control](../compact/smart-contract-security#input-validation-and-access-control). For how addition and subtraction fail, see [Compact arithmetic behavior](#compact-arithmetic-behavior). To check a value that a witness computes off-chain before you use it, see [Verifying an off-chain computation with a witness](./private-state-witnesses#verifying-an-off-chain-computation-with-a-witness).
 
 ### Verification
 
@@ -542,6 +573,10 @@ describe('replay protection', () => {
       Tests  2 passed (2)
 ```
 
+### Replay protection resources
+
+- [Voting example in midnight-examples](https://github.com/midnightntwrk/midnight-examples/tree/main/examples/voting): each ballot publishes a nullifier for that voter and proposal, so a second ballot from the same voter fails.
+
 {/* _mod-docs-content-type: PROCEDURE */}
 ## Rotating an owner key
 
@@ -616,6 +651,10 @@ describe('key rotation', () => {
       Tests  2 passed (2)
 ```
 
+### Key rotation resources
+
+- [ZK Loan smart contract](../tutorials/zk-loan/smart-contract): `rotateAdmin` hands the admin role to a new key, and `changePin` moves a borrower's loans to a new identity.
+
 {/* _mod-docs-content-type: CONCEPT */}
 ## Durable and bounded on-chain state
 
@@ -665,7 +704,7 @@ Work through this list before mainnet. Each item links to the module that explai
 - [ ] **Assert every assumption about witness data.** A witness value you do not constrain is a value the prover chooses. See [The Midnight security threat model](#the-midnight-security-threat-model).
 - [ ] **Validate inputs before you compute.** Check bounds, ranges, non-zero values, and state preconditions. See [Validating inputs before computing](#validating-inputs-before-computing).
 - [ ] **Test with a malicious private state.** Supply deliberately wrong witness values and confirm your asserts reject them. The [Battleship tutorial](../tutorials/battleship/test-suite) shows a full adversarial suite.
-- [ ] **Audit every `disclose()`.** Confirm what becomes public, when, and that it is the minimum the circuit needs.
+- [ ] **Audit every `disclose()`.** Confirm what becomes public, when, and that it is the minimum the circuit needs. The compiler doesn't make this call for you. See [What the disclosure check catches](#what-the-disclosure-check-catches).
 - [ ] **Check your domain separators.** Every commitment and nullifier derivation uses a distinct domain string, and no commitment shares a domain with its nullifier.
 - [ ] **Store only durable hashes** and **bound your state growth.** See [Durable and bounded on-chain state](#durable-and-bounded-on-chain-state).
 - [ ] **Confirm error messages leak nothing.** An assert message must not embed private state.

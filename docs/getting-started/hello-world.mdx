@@ -2,43 +2,40 @@
 SPDX-License-Identifier: Apache-2.0
 copyright: This file is part of Midnight Docs. Copyright (C) Midnight Foundation. Licensed under the Apache License, Version 2.0 (the "License"); You may not use this file except in compliance with the License. You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2.0 Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations under the License.
 title: Create your first Midnight contract
-description: "Check that your environment is ready for Midnight: write a Hello World Compact contract, compile it, and test it on a local network."
+description: "Write a Hello World Compact contract in an mnkit project, compile it, test it in memory and on a local network, then deploy it."
 sidebar_position: 20
 sidebar_label: Hello world
 toc_max_heading_level: 2
-keywords: [midnight, hello world, quick start, compact, local network]
-tags: [compact, smart contract, quick start, hello world, getting-started, local network]
+keywords: [midnight, hello world, quick start, compact, mnkit, local network]
+tags: [compact, smart contract, quick start, hello world, getting-started, local network, mnkit]
 ---
 
 # Create your first Midnight contract
 
-This quick start checks that your environment can compile and test a Compact contract, and shows you what Compact looks like. You write a contract that stores a message, compile it, and run the tests from the [example-hello-world](https://github.com/midnightntwrk/example-hello-world) repository against a local network. You don't need test tokens or a public network.
+In this guide, you write a contract that stores a message, compile it, test it in memory and on a local network, and deploy it. You work in a project that [mnkit](https://www.npmjs.com/package/mnkit) creates, so you don't need test tokens or a public network.
 
 ## Prerequisites
 
-- The Compact toolchain, version 0.37.0. Follow [Install the toolchain](./installation), then confirm with `compact compile --version`. The [support matrix](../relnotes/support-matrix) lists the versions that each network supports.
-- [Node.js](https://nodejs.org/) 22 or 24. The project's dependencies don't install on Node.js 23.
-- Yarn. Run `corepack enable` once and the project uses the Yarn version it pins.
+- Linux or macOS. On Windows, use [WSL](https://learn.microsoft.com/windows/wsl/install).
+- [Node.js](https://nodejs.org/) 22 or later.
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/), or another Docker engine with Compose v2, running.
-- Git.
 
-## Set up the project
+The first compile installs the Compact compiler if it's missing. The [Quickstart](./quickstart) explains each mnkit command used here in more detail.
 
-Clone the repository and install its dependencies:
+## Create the project
 
 ```bash
-git clone https://github.com/midnightntwrk/example-hello-world.git
-cd example-hello-world
-yarn install
+npx mnkit init hello-world
+cd hello-world
 ```
 
-Run every later command from the `example-hello-world` directory.
+Run every later command from the `hello-world` folder.
 
 ## Write the contract
 
-Create `contracts/hello-world.compact` with this content:
+Replace the contents of `contract/hello-world.compact` with:
 
-```compact title="contracts/hello-world.compact"
+```compact title="contract/hello-world.compact"
 pragma language_version 0.29;
 
 export ledger message: Opaque<"string">;
@@ -55,98 +52,165 @@ export circuit storeMessage(newMessage: Opaque<"string">): [] {
 
 ## Compile the contract
 
-Run the compile script:
+```bash
+npm run compile:fast
+```
+
+This compiles the contract with the compiler version mnkit pins, without the proving keys, which takes a few seconds:
+
+```text
+• compact compile +0.37.0 --skip-zk contract/hello-world.compact contract/managed/hello-world
+```
+
+The compiler writes the JavaScript and TypeScript that DApp code imports, and the circuit's description, to `contract/managed/hello-world/`. `npm run compile` also generates the proving and verifying keys, which deploying needs. `npm run validate` runs it for you in a later step.
+
+## Generate the test stubs
 
 ```bash
-yarn compile
+npx mnkit derive
 ```
 
-The script runs `compact compile contracts/hello-world.compact contracts/managed/hello-world`. The compiler turns the contract into a zero-knowledge circuit, generates its proving and verifying keys, and writes the JavaScript and TypeScript that DApp code imports. It reports one circuit:
+`derive` reads the compiled contract and fills in the code that depends on it:
 
 ```text
-Compiling 1 circuits:
-  circuit "storeMessage" (k=6, rows=26)
-Overall progress [====================] 1/1
+✔ Derived hello-world from contract/managed/hello-world
+    circuits: storeMessage
+    witnesses: none
+    constructor: none
+...
 ```
 
-If you run the command from a script or a coding agent, you see only the first line. The files below are the check that counts.
+It adds an `it.todo` for `storeMessage` to both test suites, and an in-memory test that checks which fields the public ledger holds (`keeps secrets out of public state`). It then lists each region it filled. Run `derive` again after every change to the contract. Once you edit a generated region, `derive` leaves it alone.
 
-The output lands in `contracts/managed/hello-world`:
+## Test the contract in memory
+
+The in-memory tests run the compiled contract with no network and no proofs. In `src/test/hello-world.sim.test.ts`, replace this line:
+
+```ts
+  it.todo('storeMessage(newMessage: Opaque<"string">)');
+```
+
+with:
+
+```ts title="src/test/hello-world.sim.test.ts"
+  it('stores a message on the ledger', async () => {
+    const sim = await deploy();
+    const { ledger } = await sim.call('storeMessage', 'Hello, Midnight!');
+    expect(ledger.message).toBe('Hello, Midnight!');
+  });
+```
+
+The file defines `deploy()` above the tests. `sim.call` runs one transaction and returns the ledger state after it. Run the tests:
+
+```bash
+npm run typecheck && npm run test:sim
+```
 
 ```text
-contracts/managed/hello-world/
-├── compiler/   contract-info.json, a description of the contract for other tools
-├── contract/   index.js and index.d.ts, the contract implementation
-├── keys/       storeMessage.prover and storeMessage.verifier
-└── zkir/       storeMessage.zkir and storeMessage.bzkir, the circuit in ZKIR
+ ✓ src/test/hello-world.sim.test.ts (3 tests) 18ms
+
+ Test Files  1 passed (1)
+      Tests  3 passed (3)
 ```
 
 ## Test the contract on a local network
 
-The repository's tests deploy your compiled contract, call `storeMessage` with `Hello World!`, and read the message back from the ledger. They run against a local network in Docker, with a wallet that the network funds when it starts.
+The devnet suite deploys the contract to a local network and calls it with real transactions and proofs. In `src/test/hello-world.test.ts`, replace this line:
 
-1. Start the local network:
+```ts
+  it.todo('storeMessage(newMessage: Opaque<"string">)');
+```
 
-   ```bash
-   yarn env:up
-   ```
+with:
 
-   This starts a Midnight node, an indexer, and a proof server, and returns once all three are healthy.
+```ts title="src/test/hello-world.test.ts"
+  it('stores a message on the ledger', async () => {
+    await submitCallTx(providers, {
+      compiledContract: CompiledHelloWorldContract,
+      contractAddress,
+      privateStateId: PRIVATE_STATE_ID,
+      circuitId: 'storeMessage',
+      args: ['Hello, Midnight!'],
+    });
+    const state = await queryLedger();
+    expect(state.message).toBe('Hello, Midnight!');
+  });
+```
 
-2. Wait for the wallet's DUST to become spendable:
+The `deploys the contract` test above it sets `contractAddress`. `queryLedger()` reads the contract's public state from the indexer. You can delete the `TODO: add circuit-interaction tests` comment and the two `void` lines below your test, which only stop the compiler from reporting unused helpers. Then run:
 
-   ```bash
-   yarn wait:dust
-   ```
+```bash
+npm run validate
+```
 
-   A fresh network needs a few seconds before the wallet can pay fees. The script prints `DUST ready` and exits.
+`validate` compiles the contract with its proving keys, starts a local node, indexer, and proof server in Docker, waits until the test wallet has DUST to pay fees, runs the suite, and stops the network. It ends with both tests passing:
 
-3. Run the tests:
+```text
+ ✓ src/test/hello-world.test.ts (2 tests) 34398ms
+   ✓ Hello World Contract (local) (2)
+     ✓ deploys the contract 16636ms
+     ✓ stores a message on the ledger 17208ms
 
-   ```bash
-   yarn test:local
-   ```
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+...
+✔ validate passed
+```
 
-   The run ends with both tests passing:
+Your timings differ. While you fix and rerun tests, `npm run validate -- --keep-net` leaves the network running, and `npm run validate -- --reuse-net` runs the tests again on it.
 
-   ```text
-   [11:53:49.163] INFO (63955): Wallet sync complete after 23 emissions
-   [11:53:49.174] INFO (63955): Providers initialized on 'local'. Ready to test!
-   [11:53:49.177] INFO (63955): Creating private state...
-   [11:54:09.014] INFO (63955): Setting the contract address...
-   [11:54:09.014] INFO (63955): Contract deployed at: 2e5b69411fcabd3e803fd2971fdae2ffe4482e7f3d0174d50b8a4f0f3abb29fb
-    ✓ src/test/hw.test.ts (2 tests) 37897ms
-        ✓ Deploys the contract  19846ms
-        ✓ Stores Hello World!  17347ms
+## Deploy the contract
 
-    Test Files  1 passed (1)
-         Tests  2 passed (2)
-   ```
+`mnkit deploy` deploys a contract without the tests and records its address. Start the local network, wait for DUST, and deploy:
 
-   Your contract address and timings differ. If both tests pass, your environment is ready.
+```bash
+npm run env:up
+npm run wait:dust
+npx mnkit deploy
+```
 
-4. Stop the local network:
+The last lines of the log show the address:
 
-   ```bash
-   yarn env:down
-   ```
+```text
+...
+✔ hello-world deployed to 'local' at 2f06709f696295db2195f23ccba5754f09cfed121293ce54cdc013d3b43fa350 (block 4)
+  Recorded in /home/you/hello-world/deployments/local.json
+```
+
+`deployments/local.json` records the address and the transaction. Stop the network when you're done:
+
+```bash
+npm run env:down
+```
+
+To deploy to Preview or Preprod, start a local proof server with `npm run proof:up`. Put a funded wallet's seed and a `MIDNIGHT_PRIVATE_STATE_PASSWORD` of at least 16 characters in `.env.preview` or `.env.preprod`, then run `npx mnkit deploy --network preview`. Keep the password, because it encrypts the contract's signing key. See [Networks and environments](../guides/networks-and-environments) and the [mnkit README](https://github.com/midnightntwrk/midnight-examples/tree/main/packages/mnkit#deploy-without-the-ui).
+
+## Add a browser UI (optional)
+
+`mnkit add ui` generates a Vite app for your contract: a wallet connection, buttons to deploy or join a contract, a live ledger view, and a form for each circuit.
+
+```bash
+npm run compile
+npx mnkit add ui
+npm run dev --workspace ui
+```
+
+The UI needs the proving keys, so use `npm run compile`, not `compile:fast`. The app runs on `http://localhost:5173` against the local network. `add ui` refuses to run on npm 11.2.0 through 11.17.x. npm 10, and npm 11.18 and later, work.
 
 ## Troubleshooting
 
 | Symptom | Fix |
 |---|---|
-| `language version X.Y.Z mismatch` (X.Y.Z is your compiler's language version, for example `0.22.0`) | Your compiler doesn't support the contract's language version. Install toolchain 0.37.0 with `compact update 0.37.0`. |
-| `Cannot find module './managed/hello-world/contract/index.js'` | The contract isn't compiled. Run `yarn compile` before the tests. |
-| `Cannot connect to the Docker daemon` | Docker isn't running. Start Docker Desktop, wait for the engine to come up, then rerun `yarn env:up`. |
-| `yarn env:up` fails with `container ...-indexer-1 exited (1)` on the first start | The indexer started before the node produced its first block. Run `yarn env:up` again. |
-| `Wallet.InsufficientFunds` during the tests | The tests ran before the wallet's DUST was spendable. Run `yarn wait:dust`, then rerun `yarn test:local`. |
-| `RPC-CORE: subscribeRuntimeVersion(): RuntimeVersion:: disconnected ... 1000:: Normal Closure` | Not an error. A connection closes normally during wallet setup, and the run continues. |
+| `potential witness-value disclosure must be declared but is not` | A private value reaches the ledger without `disclose()`. Wrap it, as in `disclose(newMessage)`. |
+| `Cannot find module '../../contract/managed/hello-world/contract/index.js'` | The contract isn't compiled. Run `npm run compile:fast`. |
+| `Cannot connect to the Docker daemon` | Docker isn't running. Start it, then rerun the command. |
+| `npx mnkit doctor` reports port 6300, 8088, or 9944 as in use | Another local network, or another program, has the port. Run `npm run env:down` in the project that started it. |
+| `RPC-CORE: ... disconnected from ws://127.0.0.1:9944/: 1000:: Normal Closure` | Not an error. A connection closes normally during wallet setup. |
 
 ## Next steps
 
 - [Make your contract private](../guides/build-a-private-smart-contract): this contract stores its message in public. Keep a contract's inputs off the ledger with witnesses and commitments.
 - [Tutorials](../tutorials): work through complete contracts and DApps step by step.
-- [Deploying and operating a contract](../guides/deploy-and-operate): write the TypeScript that deploys and calls a contract.
-- [Networks and environments](../guides/networks-and-environments): move from the local network to Preprod.
+- [Deploying and operating a contract](../guides/deploy-and-operate): the TypeScript that deploys and calls a contract.
+- [Networks and environments](../guides/networks-and-environments): move from the local network to Preview or Preprod.
 - [Compact language reference](../compact/reference/compact-reference): the full language.
-- [Examples](../examples): complete DApps to read and run.

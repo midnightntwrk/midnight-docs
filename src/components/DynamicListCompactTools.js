@@ -17,8 +17,27 @@ import { useLocation } from '@docusaurus/router';
 
 const releases = [
   {
-    version: '0.5.3',
+    version: '0.6.0',
     status: 'LATEST',
+    date: '23 December 2026',
+    summary: 'Installs toolchains from LFDT-Minokawa/compact, lists and installs release candidates, and checks every toolchain archive before unpacking it.',
+    details: [
+      '`compact` now installs Compact toolchains from the releases of `LFDT-Minokawa/compact` instead of `midnightntwrk/compact`.',
+      '`compact list --pre` lists release candidates beside the releases, and `compact update` installs one when you name its exact version, such as `compact update 0.36.0-rc.0`.',
+      '`compact update` checks each toolchain archive against the size and SHA-256 that GitHub records for it, and downloads a damaged archive once more.',
+      '`compact fixup --feature-ledger-10` fixes up programs written for ledger 10. It needs Compact toolchain 0.38.0 or later.',
+      '`compact clean --keep-current` now keeps only the version in use.',
+      '`compact format` and `compact fixup` process each file once, and write to the target of a symbolic link instead of replacing the link.',
+      'Breaking change: `compact` no longer offers Compact toolchains before 0.29.0. Versions you already installed keep working.',
+    ],
+    artifacts: [
+      { name: 'Compact developer tools', url: 'https://github.com/midnightntwrk/compact/releases/tag/compact-v0.6.0' }
+    ],
+    link: '/relnotes/compact-tools/compact-tools-0-6-0',
+  },
+  {
+    version: '0.5.3',
+    status: 'SUPPORTED',
     date: '29 September 2026',
     summary: 'Maintenance release: toolchain installs no longer need unzip, and running compact update again repairs a failed install.',
     details: [
