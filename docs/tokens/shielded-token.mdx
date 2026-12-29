@@ -31,7 +31,7 @@ Fresh coins and committed coins are spent differently:
 | Fresh (just created, same transaction) | `ShieldedCoinInfo` | `sendImmediateShielded` |
 | Committed (already in the ledger) | `QualifiedShieldedCoinInfo` (adds `mt_index`) | `sendShielded` |
 
-A freshly minted coin has no Merkle tree position yet, so it cannot be spent with `sendShielded`. Once the ledger commits it on-chain, it gains an `mt_index` and becomes a `QualifiedShieldedCoinInfo`, which is what `sendShielded` requires. This tutorial mints and spends a coin in the *same* transaction, which keeps you on the fresh-coin path and avoids tracking Merkle positions across transactions. [Go further](#go-further-with-committed-transfers-and-burns) covers the committed path.
+A freshly minted coin has no Merkle tree position yet, so it has no real `mt_index` to pass to `sendShielded`. `sendImmediateShielded` handles that for you: it sets `mt_index` to 0 and calls `sendShielded`. Midnight.js then spends the coin as a transient, paired with the output that created it in the same transaction, and a transient always sits at index 0. Once the ledger commits a coin on-chain, it gains a real `mt_index` and becomes a `QualifiedShieldedCoinInfo`, which is what `sendShielded` needs for a committed coin. This tutorial mints and spends a coin in the *same* transaction, which keeps you on the fresh-coin path and avoids tracking Merkle positions across transactions. [Go further](#go-further-with-committed-transfers-and-burns) covers the committed path.
 
 One more constraint shapes what a contract-mediated shielded transfer can do today. The `sendShielded` primitive does not create coin ciphertexts. Midnight.js adds the ciphertext that tells a recipient about the coin, and by default it can only do that for the current caller. Paying another user needs that user's encryption public key, passed in the call's `additionalCoinEncPublicKeyMappings` option. In practice that means a contract can reliably deliver shielded value to the **caller** (the person signing the transaction). That is the transfer this tutorial demonstrates.
 
@@ -533,6 +533,29 @@ circuit sendShielded(
 ```
 
 `sendShielded` returns a `ShieldedSendResult { change: Maybe<ShieldedCoinInfo>; sent: ShieldedCoinInfo; }`. If you send less than the coin's value, `change` holds a new coin for the remainder. This is the consume-and-recreate pattern: the contract has to keep that change coin so it can spend it later as its own `QualifiedShieldedCoinInfo`.
+
+**What `sendShielded` puts on chain.** One call adds these to the transaction:
+
+- A Zswap input that spends `input`. It carries the coin's nullifier, a value commitment, the Merkle tree root its proof uses, and the address of the contract that owns the coin.
+- A Zswap output for the sent coin, with its coin commitment and a value commitment. When the recipient is a contract, the output also names that contract and has no ciphertext. When the recipient is a user, the output also carries the coin encrypted to that user's encryption key, so their wallet can find it.
+- A second output for the change coin, when you send less than the coin's value. The sending contract owns the change, so this output names it.
+- In the contract call's effects, the nullifier and the new coin commitments that the circuit claims.
+
+The value, the token type, the nonce, and a user recipient's key stay inside the commitments. The ledger adds the nullifier to its nullifier set, so the coin can't be spent again. It also adds each new coin commitment to its commitment tree. `sendImmediateShielded` runs the same steps on a coin from the current transaction. On chain, Midnight.js combines that coin's input and the output that created it into a single Zswap transient.
+
+**How the coin nonce evolves.** `sendShielded` derives each new nonce from the spent coin's nonce, with no seed or index. The standard library computes them like this:
+
+```compact
+// nonce of the sent coin
+upgradeFromTransient(transientHash<Vector<2, Field>>(
+  ["midnight:kernel:nonce_evolve" as Field, degradeToTransient(input.nonce)]))
+
+// nonce of the change coin
+upgradeFromTransient(transientHash<Vector<2, Field>>(
+  ["midnight:kernel:nonce_evolve/2" as Field, degradeToTransient(input.nonce)]))
+```
+
+The two domain strings keep the sent coin and the change coin apart even when they have the same value, token type, and owner. A coin can be spent only once, so the same input never yields the same pair of nonces twice. `evolveNonce(index, seed)`, which you call before you mint, uses the same `midnight:kernel:nonce_evolve` domain with your index as an extra input.
 
 The hard part is the `mt_index`. How you get it depends on which transaction created the coin:
 
