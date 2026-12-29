@@ -1,0 +1,565 @@
+---
+SPDX-License-Identifier: Apache-2.0
+copyright: This file is part of Midnight Docs. Copyright (C) Midnight Foundation. Licensed under the Apache License, Version 2.0 (the "License"); You may not use this file except in compliance with the License. You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2.0 Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations under the License.
+sidebar_label: Move an Ethereum DApp
+title: Migrate an Ethereum DApp to Midnight
+description: "Bring privacy to your Ethereum DApp: decide what stays private, port Solidity to Compact, move to Midnight.js and Lace, and test on a local devnet."
+sidebar_position: 21
+toc_max_heading_level: 2
+keywords: [migrate a DApp, ethereum to midnight, solidity to compact, add privacy to an existing DApp, privacy-preserving DApp, confidential smart contract, selective disclosure, msg.sender, ERC-20, MetaMask, midnight]
+tags: [midnight, compact, ethereum, solidity, migration, privacy, guides]
+---
+
+import ThemedImage from '@theme/ThemedImage';
+import useBaseUrl from '@docusaurus/useBaseUrl';
+
+# Moving an Ethereum DApp to Midnight
+
+Midnight lets you keep the DApp logic you designed on Ethereum while sensitive data stays on the user's device and the network receives only zero-knowledge proofs and the values you choose to disclose. To move, you rewrite your contracts in Compact and decide again which data is public and which is private, because Solidity code does not run on Midnight. By the end of this guide, you have a clear decision, a data map of your DApp, and a first contract ported from Solidity to Compact and tested on a local devnet.
+
+:::note[Versions used in this guide]
+
+This guide uses Compact toolchain 0.37.0 (language version 0.29), Midnight.js 6.0.0, and DApp Connector API 4.1.0. As of December 2026, the [compatibility matrix](../relnotes/support-matrix) lists these versions for Mainnet, Preview, and Preprod.
+
+:::
+
+{/* _mod-docs-content-type: CONCEPT */}
+## Should I build on Ethereum or a privacy blockchain?
+
+Build on Midnight when your DApp handles data that must stay confidential, such as identities, balances, bids, votes, or business records, and others still need to verify that the rules were followed. On Ethereum, contract state and transaction data are public by default, so confidentiality needs extra tools on top.
+
+Choose Midnight when:
+
+- Users, customers, or regulators require that personal or commercial data never becomes public.
+- You need selective disclosure: a user proves a fact, such as being over 18 or holding a credential, without revealing the data behind it.
+- Confidentiality is part of the product, as in sealed-bid auctions, private voting, or confidential business workflows.
+
+Stay on Ethereum when:
+
+- Everything your DApp does can be public.
+- You depend on Ethereum's liquidity or on direct calls to existing Ethereum contracts.
+- You need to run existing Solidity code unchanged.
+
+Privacy is a design decision, not a toggle. You make it for each data item, as the next sections show. For the concepts behind it, read [How privacy blockchains work](../concepts/how-privacy-blockchains-work).
+
+{/* _mod-docs-content-type: CONCEPT */}
+## How can I add privacy features to an existing DApp?
+
+On Midnight, you add privacy by moving the parts of your DApp that handle sensitive data into Compact contracts. That data stays on the user's device, and only proofs and deliberately disclosed values reach the network. The result is a privacy-preserving DApp that others can still verify.
+
+On Ethereum, state is public by default, so developers add privacy with separate tools, such as [Semaphore](https://semaphore.pse.dev/) for anonymous signaling and [stealth addresses](https://eips.ethereum.org/EIPS/eip-5564) for private recipients. Others move confidential logic to a privacy-focused Layer 2 network such as [Aztec](https://docs.aztec.network/), or to an EVM-compatible confidential chain such as [Oasis Sapphire](https://docs.oasis.io/build/sapphire/). Marking a Solidity state variable `private` does not hide it. The [Solidity documentation](https://docs.soliditylang.org/en/latest/contracts.html#state-variable-visibility) says that `private` and `internal` only stop other contracts from reading or modifying a value, which stays visible to anyone outside the blockchain.
+
+In Compact, circuit arguments and witness results are private by default, and you declare every place where data derived from them may become public with `disclose()`. Without that declaration, the compiler rejects any program where private data, or a value derived from it, could reach the ledger, the return value of an exported circuit, or another contract. For the full model, read [Compact as a privacy-first language](../concepts/how-midnight-works/compact-privacy-first-language).
+
+### Which parts of a DApp should become private?
+
+Take a members-only community DApp. The owner adds members, and members check in to events. On Ethereum, the contract stores the owner's address and a mapping of member addresses, and it emits an event with the caller's address for every check-in. On Midnight, each item gets its own decision:
+
+| Data | On Ethereum | On Midnight | Why |
+|---|---|---|---|
+| Owner | Public wallet address in a state variable | Public hash of the owner's secret key, set once in the constructor | The contract must recognize the owner, but it doesn't need a wallet address to do so. |
+| Member list | Public mapping of wallet addresses | Public set of member IDs, each a hash of a member's secret key | The contract can check membership, and its state holds no wallet addresses. |
+| Member's secret key | Not used, because the wallet signs the transaction | Private, supplied by a witness from local private state | It proves membership. With local proving, it stays on the member's device. |
+| Who checked in | Public, through `msg.sender` and an event | The member ID, disclosed for the membership check | Observers see which member ID checked in, not which wallet holds it. A Merkle tree design hides even the ID, as [Step 4](#step-4-move-sensitive-logic-into-witnesses) explains. |
+| Number of check-ins | Public counter | Public `Counter` ledger field | The community wants to see the total, and it names no member. |
+
+### Can part of the DApp stay on Ethereum?
+
+A DApp can keep state on Midnight and on an EVM chain at the same time, with your own application layer reading both. [Build a cross-chain DApp with EffectStream](./build-cross-chain-dapp-with-effectstream) shows one way to do it. EffectStream reads each chain independently and merges them into one database, so your DApp gets a consistent view of both chains, without atomic execution across them. Neither chain has to know that the other exists.
+
+EffectStream maintains that template, not the Midnight Foundation. The version that the guide tests is built for ledger 8, so start new projects from the branch that the guide names for ledger 9.
+
+{/* _mod-docs-content-type: REFERENCE */}
+## How do I migrate a DApp from Ethereum to Midnight?
+
+To migrate a DApp from Ethereum to Midnight, follow these seven steps:
+
+1. [Map your data](#step-1-map-your-dapps-data): list everything the DApp stores or processes, and decide whether each item is public, private, or public only as a hash or commitment.
+2. [Understand what changes](#step-2-understand-what-changes-from-ethereum): the language, how contracts execute, the ledger model, fees, and wallets.
+3. [Rewrite your contracts in Compact](#step-3-rewrite-your-contracts-in-compact): map each Solidity construct to its Compact pattern instead of porting line by line.
+4. [Move sensitive logic into witnesses](#step-4-move-sensitive-logic-into-witnesses): secrets come from the user's device, circuits check them, and only hashes, commitments, or results reach the ledger.
+5. [Port your tokens](#step-5-port-your-tokens): choose ledger tokens, shielded or unshielded, or contract tokens with ERC-20-style balances.
+6. [Rebuild the frontend](#step-6-rebuild-the-frontend-and-wallet-connection): replace your Ethereum client library with Midnight.js, and connect users through a Midnight wallet such as Lace.
+7. [Test locally, then deploy to Preprod](#step-7-test-locally-then-deploy-to-preprod): test in memory and on a local devnet with a local proof server, then run the same contract on Preprod.
+
+{/* _mod-docs-content-type: CONCEPT */}
+## Step 1: Map your DApp's data
+
+Start with the data, because the data map decides what your new contract stores and what it proves. It sorts on-chain data from off-chain data, which is what makes the result a confidential smart contract. List every value your contracts store, every argument your functions take, and every event they emit. Then give each one a side:
+
+- **Public on the ledger**: values that the network or other users must read, such as rules, totals, or a final result.
+- **Private on the user's device**: secrets, personal data, and inputs that only the proof needs. They stay in local private state or arrive as circuit arguments.
+- **Public only as a hash or commitment**: values that the contract must recognize later, or that bind a user to a choice, without revealing the value itself.
+
+Make a value public only if someone other than the user needs to read it. Build one table for each contract, in the format of [the example above](#which-parts-of-a-dapp-should-become-private).
+
+For guessable values, such as amounts, ages, or votes, plan a commitment and not a plain hash. A commitment made with `persistentCommit` includes a secret random value. A plain hash does not, so anyone can hash likely values until one matches.
+
+{/* _mod-docs-content-type: CONCEPT */}
+## Step 2: Understand what changes from Ethereum
+
+- **Language.** You write contracts in Compact and the rest of the DApp in TypeScript, and [you can't reuse Solidity code](../troubleshoot/faq#can-i-reuse-solidity-code-on-midnight). The Compact compiler turns your contract into zero-knowledge circuits.
+- **Execution.** On Ethereum, every node executes your contract again. On Midnight, the user's machine runs the circuit, and a zero-knowledge proof shows that it ran correctly. The network verifies the proof and applies the public state changes. Whoever generates a proof sees its private inputs, so generate proofs on the user's machine too.
+- **Ledger model.** Ethereum uses an account model. Midnight uses a hybrid model: a ledger based on the UTXO model, plus account-style contract state. Native tokens such as NIGHT exist as individual outputs that transactions consume and create, while a balance mapping inside a Compact contract works much like one in an ERC-20 contract. See [Ledgers](../concepts/ledgers) and [Midnight's hybrid architecture](../concepts/how-midnight-works/midnight-combined-model).
+- **Public and private state.** Ledger fields hold public, on-chain state, whether or not you export them. Private state stays on the user's machine. It reaches a circuit through a witness function, and other private data can arrive as a circuit argument.
+- **Fees.** Midnight has no ETH gas. Every transaction pays its fee in DUST, a shielded, non-transferable resource used to pay fees, which registered NIGHT generates over time. The fee depends on the transaction's size, the computation it needs, the state it writes, and a price that the ledger adjusts after each block. See [Managing DUST](./manage-dust).
+- **Wallets.** Your users need a Midnight wallet that implements the DApp Connector API, such as Lace or 1AM. See [Community wallets](/sdks/community/wallets/community-wallets-overview) and the [ecosystem catalog](https://midnight.network/ecosystem-catalog) for current support.
+- **Contract calls.** A Compact contract can call another contract in the same transaction, with limits. A circuit that another contract calls can't use witnesses, and re-entrant calls fail at run time.
+
+The following diagram shows where each part of a contract call runs with local proving. The private state, the witnesses, and proof generation stay on the user's device, and the wallet pays the fee and submits the transaction. The network receives the proof and the public values, verifies the proof, and updates the ledger.
+
+<ThemedImage
+  alt="Flow of a Midnight contract call. On the user's device, private state feeds the witnesses, Midnight.js runs the circuit in the DApp, a local prover such as a proof server generates the zero-knowledge proof, and a wallet such as Lace adds the DUST fee, signs, and submits. The transaction carries the proof and public values to the Midnight network, which verifies the proof and updates the public ledger."
+  sources={{
+    light: useBaseUrl('/img/guides/ethereum-to-midnight-contract-call-light.svg'),
+    dark: useBaseUrl('/img/guides/ethereum-to-midnight-contract-call-dark.svg'),
+  }}
+/>
+
+{/* _mod-docs-content-type: PROCEDURE */}
+## Step 3: Rewrite your contracts in Compact
+
+Rewrite each contract from its data map, not line by line. The following table maps common Solidity constructs to their Compact counterparts. For every detail, see the [Compact language reference](../compact/reference/compact-reference).
+
+| Solidity | Compact | Notes |
+|---|---|---|
+| `pragma solidity` | `pragma language_version 0.29;` | The compiler rejects a file whose language version it doesn't support. |
+| `contract C is Base { ... }` | One program for each contract: a pragma, `import CompactStandardLibrary;`, ledger declarations, witnesses, an optional constructor, and circuits | Compact has no inheritance. Reuse code through modules and `import`. |
+| State variables | `ledger` fields: a Compact type, `Counter`, `Set`, `Map`, `List`, `MerkleTree`, or `HistoricMerkleTree` | Every ledger field is public, on-chain state. |
+| `public`, `internal`, and `private` visibility | `export ledger` makes a field readable from TypeScript through the generated `ledger()` function | A field without `export` is still public on-chain. `private` is a reserved word in Compact with no current use. Keep private data in private state. |
+| `immutable` | `sealed ledger` | Only the constructor, or a circuit that it calls, can set a sealed field. |
+| `constructor` | `constructor(...) { ... }` | A contract has at most one. |
+| `external` and `public` functions | `export circuit name(...): ReturnType { ... }` | Exported circuits are the contract's entry points. Every circuit declares its return type, and circuits can't be recursive. |
+| `view` functions | The generated `ledger()` function in TypeScript | Reading public state needs no transaction and no circuit. |
+| `require(condition, "message")` and `revert` | `assert(condition, "message")` | A failed assertion stops the circuit, usually on the user's machine before any proof is generated. |
+| Modifiers such as `onlyOwner` | A helper circuit, or an `assert` at the start of each exported circuit | Compact has no modifiers. |
+| `msg.sender` | An identity derived with `persistentHash` from a secret that the caller knows, compared with a stored value | Never authenticate a user with `ownPublicKey()`, because the prover controls its result. `kernel.caller()` identifies a calling contract, not a user. |
+| Events and `emit` | `emit(...)` with a standard library event type, such as `Misc` for application data | You can't define your own event types, and the constructor can't emit events. Many DApps read public ledger state through the indexer instead. |
+| `mapping(K => V)` | `Map<K, V>`, or `Set<T>` for membership | Keys and values are public. Store hashes or commitments for anything sensitive. |
+| `for` and `while` loops | `for (const i of 0..10)` or `for (const x of v)`, plus `map` and `fold` | Loop bounds are fixed at compile time. Compact has no `while` loop. |
+| `uint256` | `Uint<n>`, `Uint<0..m>`, or `Field` | The widest `Uint<n>` is `Uint<248>`. OpenZeppelin's Compact token modules use `Uint<128>` for amounts. |
+
+### Example: port a members-only check-in
+
+This Solidity contract implements the community DApp from the data map. Every value in it is public, including the owner's address, the member list, and who checked in:
+
+```solidity title="MemberCheckIn.sol"
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+contract MemberCheckIn {
+    address public immutable owner;
+    mapping(address => bool) public isMember;
+    uint256 public checkIns;
+
+    event CheckedIn(address indexed member);
+
+    modifier onlyOwner() {
+        require(msg.sender == owner, "Not the owner");
+        _;
+    }
+
+    constructor() {
+        owner = msg.sender;
+    }
+
+    function addMember(address member) external onlyOwner {
+        isMember[member] = true;
+    }
+
+    function checkIn() external {
+        require(isMember[msg.sender], "Not a member");
+        checkIns += 1;
+        emit CheckedIn(msg.sender);
+    }
+}
+```
+
+The Compact port keeps the same rules. Identities come from secret keys on the users' devices, and the ledger stores only hashes of them.
+
+1. Install [Node.js](https://nodejs.org/) 22 or later and [Docker Desktop](https://www.docker.com/products/docker-desktop/), or another Docker engine with Compose v2. Then create a project with [mnkit](https://www.npmjs.com/package/mnkit). The `--witnesses` flag adds a file for your private-state code:
+
+   ```bash
+   npx mnkit init member-check-in --witnesses
+   cd member-check-in
+   npx mnkit doctor
+   ```
+
+   The last command checks your environment and ends with `Ready.` The first compile installs the Compact compiler if it's missing. To install it yourself, see [Installation](../getting-started/installation).
+
+2. Replace the contents of the contract file with the port:
+
+   ```compact title="contract/member-check-in.compact"
+   pragma language_version 0.29;
+
+   import CompactStandardLibrary;
+
+   // Public state: every ledger field is stored on-chain.
+   export sealed ledger owner: Bytes<32>;
+   export ledger members: Set<Bytes<32>>;
+   export ledger checkIns: Counter;
+
+   // Private input: each user's secret key stays in their local private state.
+   witness secretKey(): Bytes<32>;
+
+   // Derives an ID from a secret key. The purpose label keeps the owner ID
+   // and the member ID of the same key unrelated.
+   circuit deriveId(purpose: Bytes<32>, sk: Bytes<32>): Bytes<32> {
+     return persistentHash<Vector<2, Bytes<32>>>([purpose, sk]);
+   }
+
+   // Exported as a pure circuit, so a member's DApp can compute the same
+   // member ID off-chain with pureCircuits.memberId().
+   export pure circuit memberId(sk: Bytes<32>): Bytes<32> {
+     return deriveId(pad(32, "member-check-in:member:"), sk);
+   }
+
+   constructor() {
+     // Replaces owner = msg.sender: the ledger stores a hash, not an address.
+     owner = disclose(deriveId(pad(32, "member-check-in:owner:"), secretKey()));
+   }
+
+   // Replaces the onlyOwner modifier.
+   circuit assertOwner(): [] {
+     assert(deriveId(pad(32, "member-check-in:owner:"), secretKey()) == owner, "Not the owner");
+   }
+
+   export circuit addMember(id: Bytes<32>): [] {
+     assertOwner();
+     members.insert(disclose(id));
+   }
+
+   export circuit checkIn(): [] {
+     const id = memberId(secretKey());
+     // The member ID becomes public through the lookup. The secret key does not.
+     assert(members.member(disclose(id)), "Not a member");
+     checkIns.increment(1);
+   }
+   ```
+
+3. Compile the contract, then generate the TypeScript stubs that depend on it:
+
+   ```bash
+   npm run compile
+   npx mnkit derive
+   ```
+
+   The compiler checks the privacy boundary, then builds one zero-knowledge circuit for each exported circuit that touches the ledger, with its prover and verifier keys:
+
+   ```text
+   • compact compile +0.37.0 contract/member-check-in.compact contract/managed/member-check-in
+   Compiling 2 circuits:
+     circuit "addMember" (k=13, rows=3958)
+     circuit "checkIn" (k=13, rows=3864)
+   Overall progress [====================] 2/2
+   ```
+
+   The pure circuit `memberId` compiles to JavaScript only. The TypeScript bindings go to `contract/managed/member-check-in/contract`.
+
+What changed in the port:
+
+- `owner` holds a hash of the deployer's secret key instead of a wallet address, and `sealed` replaces `immutable`.
+- `assertOwner()` replaces the `onlyOwner` modifier. The caller proves ownership by knowing the secret key behind the stored hash.
+- `members` stores member IDs instead of addresses. Each member's DApp computes the member ID locally with `pureCircuits.memberId(secretKey)`, which needs no transaction and no proof. The member then gives the ID to the owner, for example in a membership request.
+- The `CheckedIn` event is gone. The public `checkIns` counter carries the total, and your DApp reads it through the generated `ledger()` function.
+
+### What a chain observer learns
+
+- For every transaction: the contract address, which circuit was called, and when the transaction landed.
+- After deployment: the owner ID, which is a hash.
+- After `addMember`: that the owner added a member, and the new member ID.
+- After `checkIn`: which member ID checked in, and the new total.
+
+The contract's public state never holds a secret key, or a wallet address for the owner or a member.
+
+A member ID is a stable pseudonym. Anyone who knows which person holds an ID, such as the owner who added it, can attribute that member's check-ins. The same secret key also gives the same member ID in every contract that uses this code, so create a new key for each contract.
+
+### Reuse access control and token modules
+
+[OpenZeppelin Contracts for Compact](https://github.com/OpenZeppelin/compact-contracts) has modules for the patterns you may already use from its Solidity library:
+
+- **Access control**: `Ownable` and `AccessControl`, with `ZOwnablePK` and `ShieldedAccessControl` as privacy-preserving variants.
+- **Tokens**: `FungibleToken`, `NonFungibleToken`, and `MultiToken`, which follow ERC-20, ERC-721, and ERC-1155.
+
+As of December 2026, the stable release is 0.4.1. The project builds it with Compact compiler 0.34.0, so test the modules you use with your own toolchain. Each of its [audit reports](https://github.com/OpenZeppelin/compact-contracts/tree/main/audits) covers only the commit and modules it lists, so check that yours are in scope. The witnesses in the package are for tests only, and you write and audit your own.
+
+{/* _mod-docs-content-type: PROCEDURE */}
+## Step 4: Move sensitive logic into witnesses
+
+To turn a public check into a private one, take the secret from a witness, verify it in the circuit, and let only a hash, a commitment, or the result reach the ledger.
+
+In `MemberCheckIn.sol`, `isMember[msg.sender]` works because the caller's address is public anyway. In the Compact port, `checkIn` checks membership without the address:
+
+1. `secretKey()` reads the member's secret key from local private state on their device.
+2. `memberId()` hashes the key, and `members.member()` looks up the hash in the public set.
+3. Only the member ID reaches the network, as the argument of the lookup. The secret key stays on the device when you generate proofs locally, as [Step 6](#step-6-rebuild-the-frontend-and-wallet-connection) explains.
+
+### Implement the witness
+
+A witness has no body in Compact. You implement it in TypeScript. In `contract/witnesses.ts`, replace the private state type and the function that creates it with:
+
+```typescript title="contract/witnesses.ts"
+// Private state lives on the user's device and never reaches the network.
+export type MemberCheckInPrivateState = {
+  readonly secretKey: Uint8Array;
+};
+
+// A new user gets a random secret key, created on this device.
+export const createMemberCheckInPrivateState = (): MemberCheckInPrivateState => ({
+  secretKey: crypto.getRandomValues(new Uint8Array(32)),
+});
+```
+
+Then replace the `secretKey` stub that `derive` wrote, inside the `witnesses` object, with:
+
+```typescript title="contract/witnesses.ts"
+  // Returns the unchanged private state and the value the circuit asked for.
+  secretKey: ({ privateState }) => [privateState, privateState.secretKey],
+```
+
+Always generate a secret key with a cryptographically secure source, such as `crypto.getRandomValues`, and never with `Math.random()`.
+
+### See the compiler enforce the boundary
+
+In `checkIn`, change `members.member(disclose(id))` to `members.member(id)`, then run `npm run compile:fast`, which skips the keys. The compiler rejects the program and names the path from the witness to the ledger:
+
+```text
+Exception: member-check-in.compact line 43 char 17:
+  potential witness-value disclosure must be declared but is not:
+    witness value potentially disclosed:
+      the return value of witness secretKey at line 11 char 1
+    nature of the disclosure:
+      ledger operation might disclose a hash of the witness value
+    ...
+```
+
+Restore the line before you continue. The rule also covers hashes, because the compiler treats the output of `persistentHash` as private data too. A `persistentCommit` result is the exception, because the compiler assumes that its random input is secret. `disclose()` publishes nothing by itself. It declares that you intend a value to cross the boundary. See [Explicit disclosure](../compact/reference/explicit-disclosure).
+
+:::note[Witness or circuit argument]
+
+Both keep data off-chain. Use a witness when the secret lives in private state and every call needs it, like the secret key in this example. Use a circuit argument when the caller supplies the value for each call.
+
+:::
+
+Treat every witness result as untrusted input. Any DApp can supply its own witness implementations, so the contract checks the derived ID against stored state instead of trusting the witness.
+
+### Hide which member checked in
+
+In this port, every check-in by the same member discloses the same member ID, so check-ins are linkable. To make them unlinkable:
+
+- Store member commitments in a `MerkleTree` or `HistoricMerkleTree`. The compiler still asks for `disclose()` on the inserted value, but the insert doesn't put that value on-chain.
+- Prove membership with a Merkle path that a witness supplies, so the proof doesn't show which entry it used.
+- Record a nullifier for each check-in, so that nobody can repeat one.
+
+[Private data](../concepts/how-midnight-works/keeping-data-private#the-commitmentnullifier-pattern) explains this pattern, and [Restricting a circuit to a group](./security-best-practices#restricting-a-circuit-to-a-group) walks through it with a test. For a new contract with commitments, salts, and a reveal step, see [How to build a private smart contract](./build-a-private-smart-contract).
+
+{/* _mod-docs-content-type: CONCEPT */}
+## Step 5: Port your tokens
+
+Decide first whether each token becomes a ledger token or a contract token:
+
+- **Ledger tokens** are native to Midnight's ledger. You mint them in Compact with `mintShieldedToken` or `mintUnshieldedToken`. Shielded tokens keep holders and amounts confidential. Unshielded tokens are public, and so is NIGHT.
+- **Contract tokens** keep balances inside a Compact contract and work like ERC-20 balances. OpenZeppelin's `FungibleToken` and `NonFungibleToken` modules follow the ERC-20 and ERC-721 patterns. Their balances live in ledger fields, so they are as public as any other ledger state.
+
+Shielded and unshielded tokens are distinct types in separate pools, and you can't move a token from one pool to the other. Choose at design time. For the trade-offs, see [Choosing the right token type](../concepts/ledgers#choosing-the-right-token-type) and [Tokens on Midnight](../tokens/overview).
+
+:::caution[Moving NIGHT through a contract fails on Mainnet today]
+
+A contract can take payments in NIGHT on Preview, Preprod, and a local network. As of December 2026, the same call fails on Mainnet, because most Mainnet NIGHT is still held on Cardano as cNIGHT. See [Receive tokens in a contract](../tokens/overview#receive-tokens-in-a-contract).
+
+:::
+
+{/* _mod-docs-content-type: CONCEPT */}
+## Step 6: Rebuild the frontend and wallet connection
+
+Replace your Ethereum client library, such as ethers.js or viem, with [Midnight.js](/sdks/official/midnight-js). Connect users through a Midnight wallet such as the Lace wallet instead of an Ethereum wallet such as MetaMask. The page reaches the wallet through the [DApp Connector API](/api-reference/dapp-connector).
+
+A contract call from a browser splits the work between the page and the wallet:
+
+| Stage | Who does it | What happens |
+|---|---|---|
+| Run the circuit | The page | Midnight.js runs the circuit and its witnesses. Private state stays in the browser. |
+| Prove | A local proof server, or the wallet's proving provider | The prover generates the proof from the private inputs. |
+| Balance and sign | The wallet | The wallet adds the DUST fee, asks the user to approve, and signs. |
+| Submit | The wallet | The wallet sends the transaction to the network. |
+| Confirm and read | The page | Midnight.js watches the indexer until the transaction is final, then stores the new private state. |
+
+Three differences from an Ethereum frontend matter most:
+
+- **Private state belongs to the browser profile, not to the wallet.** It lives in the browser's IndexedDB. The same wallet in another browser starts with no private state for your contract, so plan how users back up and recover their secrets. [Rotating an owner key](./security-best-practices#rotating-an-owner-key) shows how to let a user move to a new key.
+- **Whoever generates a proof sees the private inputs.** Prove on the user's own machine. Lace sends proving requests to the option selected in its settings, which by default is a local proof server at `http://localhost:6300`. See [Proving transactions locally](./local-proving).
+- **The network ID goes in with the providers.** Midnight.js reads it whenever it builds a transaction, so the provider set carries it as `config: { networkId, ttlSeconds }`. Network IDs are lowercase: `preprod`, `preview`, `mainnet`, and `undeployed` for a local network.
+
+For the complete browser flow, with code, follow [Deploying and calling a contract from a browser DApp](./browser-dapp).
+
+{/* _mod-docs-content-type: PROCEDURE */}
+## Step 7: Test locally, then deploy to Preprod
+
+Test the ported contract in memory first, then on a local devnet, then on Preprod, a public Midnight test network. These steps continue in the `member-check-in` project from [Step 3](#step-3-rewrite-your-contracts-in-compact), with the witness from [Step 4](#step-4-move-sensitive-logic-into-witnesses).
+
+1. Write the in-memory tests. In `src/test/member-check-in.sim.test.ts`, add `pureCircuits` to the import of `Contract` and `ledger`. Then replace the three `it.todo` lines with:
+
+   ```typescript title="src/test/member-check-in.sim.test.ts"
+     it('lets a member check in after the owner adds them', async () => {
+       const sim = await deploy();
+       const member = createMemberCheckInPrivateState();
+       await sim.call('addMember', pureCircuits.memberId(member.secretKey));
+
+       // Later calls run with the member's private state, not the owner's.
+       sim.privateState = member;
+       await sim.call('checkIn');
+       expect(sim.ledger().checkIns).toEqual(1n);
+       assertNotInPublicState(sim.ledger(), { memberSecretKey: member.secretKey });
+     });
+
+     it('rejects a check-in from someone who is not a member', async () => {
+       const sim = await deploy();
+       sim.privateState = createMemberCheckInPrivateState();
+       await expectRejects(() => sim.call('checkIn'), 'Not a member');
+     });
+
+     it('rejects addMember from anyone but the owner', async () => {
+       const sim = await deploy();
+       const stranger = createMemberCheckInPrivateState();
+       sim.privateState = stranger;
+       await expectRejects(() => sim.call('addMember', pureCircuits.memberId(stranger.secretKey)), 'Not the owner');
+     });
+   ```
+
+   `sim.call` runs one transaction with the private state in `sim.privateState`. Changing that state is the test's version of switching to another account in Solidity tests.
+
+2. Run them. They use no network and no proofs, so they take milliseconds:
+
+   ```bash
+   npm run typecheck && npm run test:sim
+   ```
+
+3. Write the devnet tests. In `src/test/member-check-in.test.ts`, add `pureCircuits` to the import that already lists `ledger`. Then replace the two `it.todo` lines with:
+
+   ```typescript title="src/test/member-check-in.test.ts"
+     // A second user, with their own secret key.
+     const member = createMemberCheckInPrivateState();
+
+     it('adds a member by ID', async () => {
+       const id = pureCircuits.memberId(member.secretKey);
+       await submitCallTx(providers, {
+         compiledContract: CompiledMemberCheckInContract,
+         contractAddress,
+         privateStateId: PRIVATE_STATE_ID,
+         circuitId: 'addMember',
+         args: [id],
+       });
+       expect([...(await queryLedger()).members]).toEqual([id]);
+     });
+
+     it('counts a check-in from the member', async () => {
+       await providers.privateStateProvider.forContract(contractAddress).set('member', member);
+       await submitCallTx(providers, {
+         compiledContract: CompiledMemberCheckInContract,
+         contractAddress,
+         privateStateId: 'member',
+         circuitId: 'checkIn',
+       });
+       expect((await queryLedger()).checkIns).toEqual(1n);
+     });
+   ```
+
+   The generated test above them deploys the contract as the owner. The second test stores the member's private state under its own ID, so `checkIn` runs with the member's secret key.
+
+4. Run the devnet tests:
+
+   ```bash
+   npm run validate
+   ```
+
+   `validate` compiles the contract, starts a Midnight node, an indexer, and a proof server in Docker, and waits until the pre-funded test wallet has DUST. Then it runs the tests and stops the devnet.
+
+5. Deploy to Preprod. Fund a wallet with tNIGHT from the faucet and register it for DUST generation, as [Funding a wallet](./acquire-tokens) shows. Then follow [Step 6 of the private smart contract guide](./build-a-private-smart-contract#step-6-deploy-to-preprod), which uses the same project layout and commands.
+
+### Verification
+
+The `validate` run ends with all three tests passing:
+
+```text
+[10:43:49.326] INFO (51316): Providers initialized on 'local'. Ready to test!
+[10:44:08.463] INFO (51316): Contract deployed at: 629c15263ad56c0be863c3d37d08d7b9dcc63f5f2c3d4cda74247dd0c98a934d
+ ✓ src/test/member-check-in.test.ts (3 tests) 61421ms
+   ✓ Member Check In Contract (local) (3)
+     ✓ deploys the contract 19137ms
+     ✓ adds a member by ID 18686ms
+     ✓ counts a check-in from the member 22696ms
+
+ Test Files  1 passed (1)
+      Tests  3 passed (3)
+...
+✔ validate passed
+```
+
+Your contract address and timings differ. In this run, each transaction took between 18 and 23 seconds from the call to confirmation on a local devnet, so show progress in your user interface while the user waits.
+
+{/* _mod-docs-content-type: REFERENCE */}
+## Common migration mistakes
+
+- **Porting Solidity line by line.** A one-to-one port keeps Ethereum's assumption that everything is public. Start from the data map, then write the contract.
+- **Disclosing more than needed.** `disclose()` silences the compiler for whatever you wrap in it. Disclose the narrowest value that works, such as a hash, a commitment, or the result of a check.
+- **Returning private values from exported circuits.** A return value goes to the DApp or to a calling contract, so the compiler requires `disclose()` on any returned value derived from witness data.
+- **Storing raw personal data on the ledger.** Every ledger field is public. Store a commitment, and keep the data in private state.
+- **Hashing guessable values.** Anyone can find the input of a plain hash by trying likely values. Use `persistentCommit` with a secret random value.
+- **Assuming unshielded transfers are private.** Unshielded tokens, including NIGHT, move in public.
+- **Authenticating with `ownPublicKey()`.** The prover chooses its return value. Derive identities from secrets, as `assertOwner()` does in the example.
+- **Expecting private state to follow the wallet.** Private state stays in the browser profile where the DApp created it.
+- **Forgetting that loops need compile-time bounds.** Compact has no `while` loop and no recursion, so redesign unbounded iteration over storage before you port it.
+
+## Next steps
+
+- [How to build a private smart contract](./build-a-private-smart-contract): the full privacy pattern on a new contract, with commitments and a reveal step.
+- [Create your first Midnight contract](../getting-started/hello-world): a smaller contract, from an empty project to a local deployment.
+- [Compact language reference](../compact/reference/compact-reference): the full language.
+- [Midnight.js](/sdks/official/midnight-js): the TypeScript framework that deploys and calls contracts.
+- [Tokens on Midnight](../tokens/overview): NIGHT, DUST, and the custom tokens you create in Compact.
+- [Security and best practices](./security-best-practices): authenticate callers, prevent replays, and rotate keys.
+- [Tutorials](../tutorials): complete example DApps, up to a full-stack deployment with Lace integration.
+- [Learning Web3: Understanding Ethereum](/blog/web3-intro-understanding-ethereum): background on Ethereum for readers new to it.
+- [Midnight Developer Hub](https://midnight.network/developer-hub): the developer entry point.
+
+## Frequently asked questions
+
+### How do I migrate a DApp from Ethereum to a privacy-focused blockchain?
+
+To migrate a DApp from Ethereum to Midnight, first map which data must stay private and which can be public. Then rewrite the contracts in Compact and the client in TypeScript with Midnight.js. Private inputs move into witnesses and circuit arguments on the user's device, and only proofs and explicitly disclosed values reach the network. Test on a local devnet before you deploy to Preprod.
+
+### How can I add privacy features to an existing DApp?
+
+With Midnight, you add privacy by moving the parts of your DApp that handle sensitive data into Compact contracts, where private data stays on the user's device and the network only verifies zero-knowledge proofs. Selective disclosure lets a user prove a claim, such as being over 18, without revealing the data behind it. On Ethereum, contract state is public by default, so developers combine separate privacy tools instead.
+
+### Should I build on Ethereum or a privacy blockchain?
+
+Build on Midnight when your DApp must keep personal or commercial data confidential while others can still verify that the rules were followed. Stay on Ethereum when everything your DApp does can be public, or when you depend on running existing Solidity code and calling existing Ethereum contracts. Decide for each data item: if any part of your DApp can't be public, design that part for privacy from the start.
+
+### Can I reuse Solidity code on Midnight?
+
+No. Midnight DApps are written in Compact and TypeScript, and the Compact compiler turns your contract into zero-knowledge circuits. Many patterns carry over, such as constructors, assertions, and contract-held balances, but you have to rewrite the code. The Solidity to Compact table in Step 3 of this guide maps the common constructs.
+
+### Are Solidity private variables private?
+
+No. According to the Solidity documentation, `private` and `internal` only stop other contracts from reading or modifying a value, and it stays visible to anyone outside the blockchain. On Midnight, private data stays off the public ledger unless your contract explicitly discloses it.
+
+### How do I check who called a contract on Midnight?
+
+Midnight has no `msg.sender` for users. A Compact contract derives the caller's identity from a secret that only the caller knows, hashes it with `persistentHash`, and compares the result with a value stored on the ledger. The example in Step 3 of this guide replaces `onlyOwner` this way.
+
+### How is Midnight's ledger model different from Ethereum's account model?
+
+Midnight's ledger is built on UTXOs, and Compact contracts keep account-style state on top, so balances inside a contract can work much like ERC-20 balances on Ethereum. Native tokens such as NIGHT exist as individual UTXOs on the ledger. Transactions consume and create them instead of updating a stored balance.
+
+### Do Ethereum wallets like MetaMask work with Midnight?
+
+No. Midnight DApps connect to Midnight wallets, such as Lace or 1AM, through the Midnight DApp Connector API, so your users need a Midnight wallet. As of December 2026, the Midnight ecosystem catalog doesn't list MetaMask as a Midnight wallet.
+
+### How do fees work on Midnight compared to Ethereum gas?
+
+On Midnight, every transaction pays its fee in DUST, a shielded, non-transferable resource that NIGHT generates over time, up to a cap, once it is registered for DUST generation. You don't spend NIGHT on fees. NIGHT itself is unshielded, so its balances and transfers are public.
+
+### Can I keep part of my DApp on Ethereum and run the private part on Midnight?
+
+Yes, if your own application layer connects the two parts. It reads both chains and merges what it finds, which gives your DApp a consistent view of both, without atomic execution across them. EffectStream, a community-maintained project, has a template that shows this pattern with a local EVM chain next to Midnight.
