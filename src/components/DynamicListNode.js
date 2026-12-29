@@ -20,10 +20,10 @@ const releases = [
     version: '2.1.300',
     status: 'LATEST',
     date: '15 December 2026',
-    summary: 'Security and stability release on the 2.1 line: a node binary plus runtime 2.1.300 (`spec_version` 2001300). Run it on Mainnet, Preview, and Preprod. Mainnet and Preprod have enacted the runtime, so a node on v2.1.101 stops importing blocks there. Preview has not enacted it yet.',
+    summary: 'Security and stability release on the 2.1 line: a node binary plus runtime 2.1.300 (`spec_version` 2001300). Run it on Mainnet and Preprod, which have enacted the runtime, so a node on v2.1.101 stops importing blocks there. Preview has not enacted it yet, and its nodes run the v2.2.0-rc.1 pre-release.',
     details: [
       'Mainnet and Preprod: upgrade every node directly from v2.1.101 to v2.1.300. A v2.1.101 node stops at the block that enacted the runtime, with `runtime requires function imports which are not present on the host`. No reset or resync: a v2.1.101 database, archive nodes included, upgrades in place.',
-      'Preview and other networks that have not enacted the runtime: run the v2.1.300 binary on every node now. Governance then enacts the runtime through a federated-authority motion, and a v2.1.101 node stops at that block.',
+      'Networks that have not enacted the runtime: run the v2.1.300 binary or later on every node first. Governance then enacts the runtime through a federated-authority motion, and a v2.1.101 node stops at that block.',
       'Raised the transaction node limit (`MaxTransactionNodes`) from 1,024 to 8,192. It is now a storage value that Root can change with `set_max_transaction_nodes`, so the metadata constant of the same name is gone.',
       'Fixed a chain split on the first block after a runtime upgrade, a host panic on an absent ledger root that stopped block authoring, and bridge data prefetch, which a seconds-for-milliseconds error had turned off.',
       'Breaking: governance address setters accept only a Bech32 enterprise script address, D-Parameter seat counts must be between 1 and `MaxCommitteeSize`, and `TxPause` can no longer pause inherents.',
@@ -44,7 +44,7 @@ const releases = [
     date: '6 November 2026',
     summary: 'Node release for the ledger 9 network upgrade on Mainnet. Every Mainnet validator and RPC node must run it before the governance upgrade. Preview relaunched on 7 November 2026 as a new ledger 9 chain that runs it, and Preprod moved to it on 9 November 2026.',
     details: [
-      'Superseded by v2.1.300 on Mainnet, Preview, and Preprod. A v2.1.101 node stops at the block that enacts runtime 2.1.300, and Mainnet and Preprod have enacted it.',
+      'Superseded by v2.1.300 on Mainnet and Preprod, and by the v2.2.0-rc.1 pre-release on Preview. A v2.1.101 node stops at the block that enacts runtime 2.1.300, and Mainnet and Preprod have enacted it.',
       'Upgrade every Mainnet validator and RPC node from v1.0.400 or v2.1.100 directly to v2.1.101 before the governance upgrade on 6 November 2026, with block producers upgrading together. The v2.1.0 release candidates are not a supported upgrade step. A node on v1.0.400 stops at the upgrade block.',
       'Binary first, then runtime: the chain keeps running ledger 8 until a governance action applies the runtime upgrade and moves Mainnet to ledger 9.1.0.1. The binary upgrade is one-way, so snapshot the data directory first. The node runs the 2.1.100 runtime (`spec_version` 2001100), which the governance upgrade enacts.',
       'Known issue: a maintenance transaction that removes a verifier key (`VerifierKeyRemove`) is rejected with `BalanceCheckOverspend` when client packages use ledger 9.1.0.0. Inserting a verifier key and replacing the maintenance authority work, so most contracts are unaffected. Update clients to ledger 9.1.0.1 when it is published; until then, redeploy a cross-contract caller that needs the 0.36.0 fix.',
