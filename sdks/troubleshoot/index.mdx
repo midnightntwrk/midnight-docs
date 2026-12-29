@@ -13,57 +13,96 @@ This troubleshooting guide covers common errors and how to resolve them when bui
 
 ## Midnight.js SDK issues
 
-Midnight.js errors are plain JavaScript classes. Catch them with `try/catch` and the `instanceof` operator.
+Midnight.js errors are JavaScript classes that extend `MidnightJsError`. Each one carries a `code` string, such as `MIDNIGHT_JS_C_TX_FAILED`, and a `category`. Catch them with `try/catch` and the `instanceof` operator. If your app might load two copies of a Midnight.js package, then `instanceof` can miss. Use `hasErrorCode(error, code)` from `@midnightntwrk/midnight-js-utils` to match on the code instead.
 
 ### A transaction fails during execution
 
-**Errors**: `TxFailedError`, `DeployTxFailedError`, `CallTxFailedError`, `ReplaceMaintenanceAuthorityTxFailedError`, `RemoveVerifierKeyTxFailedError`, `InsertVerifierKeyTxFailedError`
+**Error**: `TxFailedError`
 
-All transaction error classes expose a `finalizedTxData` property containing the finalization data of the failed transaction. `TxFailedError` and `CallTxFailedError` additionally expose a `circuitId` property.
+Midnight.js 5 and later throw `TxFailedError` for every call, deploy, or maintenance transaction that the chain records with a status other than `SucceedEntirely`. It replaces the separate classes from Midnight.js 4, such as `CallTxFailedError` and `DeployTxFailedError`. The `operation` property says which operation failed: `'call'`, `'deploy'`, `'insert-verifier-key'`, `'remove-verifier-key'`, or `'replace-authority'`. The `record` property holds what the chain recorded, including `status`, `txId`, `txHash`, and `blockHeight`.
 
 **What to check**:
 
-- Check the `finalizedTxData` property on the caught error to identify which transaction failed and why.
-- For call transactions, check the `circuitId` property to identify the circuit that constructed the transaction.
+- Read `error.operation` to find out which operation failed.
+- Read `error.record.status`. With `FailFallible`, the guaranteed part of the transaction landed, so some of its effects may be on chain. Read the chain before you repeat the operation.
+- For a call, read `error.circuitId` to find the circuit, or the list of circuits when a scope made several calls.
+- For a call or a deploy, `error.privateState` holds the private state that the operation computed. Midnight.js doesn't store it. If you need it, then save it with your private state provider.
+- Narrow on `error.record.era` (`'v8'` or `'v9'`) before you read `error.record.tx`.
 
 ```typescript
-import { CallTxFailedError, DeployTxFailedError } from '@midnight-ntwrk/midnight-js-contracts';
+import {
+  ProviderFailedError,
+  TxFailedError,
+  TxNotWellFormedError,
+  submitCallTx,
+} from '@midnightntwrk/midnight-js-contracts';
 
 try {
-  await client.call(/* ... */);
+  await submitCallTx(providers, options);
 } catch (error) {
-  if (error instanceof CallTxFailedError) {
-    console.error('Call failed, tx data:', error.finalizedTxData);
-    console.error('Circuit ID:', error.circuitId);
-  } else if (error instanceof DeployTxFailedError) {
-    console.error('Deploy failed, tx data:', error.finalizedTxData);
+  if (error instanceof TxFailedError) {
+    console.error('Failed operation:', error.operation);
+    console.error('Status:', error.record.status, 'in block', error.record.blockHeight);
+    console.error('Circuit:', error.circuitId);
+  } else if (error instanceof TxNotWellFormedError) {
+    console.error('The ledger refused the call before proving:', error.cause);
+  } else if (error instanceof ProviderFailedError) {
+    console.error(`${error.method} rejected the transaction:`, error.cause);
   } else {
     throw error;
   }
 }
 ```
 
+### The ledger refuses a call before proving
+
+**Error**: `TxNotWellFormedError`
+
+From Midnight.js 6.0.0, the ledger checks each ledger 9 call before Midnight.js sends it to the proof server. A call that the ledger would refuse fails early with this error, and the ledger's own error is on `cause`.
+
+**What to check**:
+
+- Read `error.cause` for the ledger's reason.
+- Check the circuit arguments and, for a scope that makes several calls, the order of the calls.
+
+### A provider rejects the transaction
+
+**Error**: `ProviderFailedError`
+
+This error wraps a rejection from a provider method, such as `proveTx`, `balanceTx`, or `submitTx`. The `method` property names the provider method. The `cause` property holds the provider's error, with long hex, base64, and byte-list runs redacted from its messages. Redaction is best effort, so treat `cause` as sensitive before you log it.
+
+**What to check**:
+
+- Read `error.method` to find which provider failed.
+- Read `error.cause.message`, and check the provider's own logs for the full detail.
+
 ### Deployed contract type does not match expectations
 
 **Error**: `ContractTypeError`
 
-This error occurs when the deployed contract state does not match the expected contract type, or when one or more verifier keys are mismatched.
+This error occurs when the deployed contract state does not match the expected contract type, or when one or more verifier keys don't match.
 
 **What to check**:
 
-- Check the `circuitIds` property to identify which circuits carry undefined or non-matching verifier keys.
-- Verify that you compiled and deployed the contract with the verifier keys the SDK expects.
+- Check the three circuit lists on the error. `circuitIds` lists all three together.
+  - `missingCircuitIds`: circuits that the deployed contract doesn't register.
+  - `keylessCircuitIds`: circuits that it registers with no verifier key.
+  - `mismatchedCircuitIds`: circuits whose deployed key differs from your local one.
+- A mismatched key means that your local artifacts come from a different contract or a different build of it. A keyless circuit means that the deployed state is incomplete, so recompiling doesn't help.
 
 ### Call transaction configuration is incomplete
 
 **Error**: `IncompleteCallTxPrivateStateConfig`
 
-This error occurs when a call transaction sets `privateStateId` without providing a `privateStateProvider`.
+This error occurs when a call transaction sets `privateStateId` without providing a `privateStateProvider`. The runtime throws this message:
+
+```text
+'privateStateId' was defined for call transaction while 'privateStateProvider' was undefined
+```
 
 **What to check**:
 
 - If you set `privateStateId` in the call options, then you must also provide a `privateStateProvider`.
-- Check the `privateStateId` and `privateStateProvider` properties on the error to see which values the SDK received and which were omitted.
 
 ### Contract lookup configuration is incomplete
 
@@ -71,14 +110,13 @@ This error occurs when a call transaction sets `privateStateId` without providin
 
 This error occurs when a contract lookup sets `initialPrivateState` without providing a `privateStateId`. The runtime throws this message:
 
-```
+```text
 'initialPrivateState' was defined for contract find while 'privateStateId' was undefined
 ```
 
 **What to check**:
 
 - If you supply `initialPrivateState` in the find options, then you must also supply a `privateStateId`.
-- Check the `initialPrivateState` and `privateStateId` properties on the error for the values passed.
 
 For the complete list of Midnight.js error classes and their properties, see the [Midnight.js error reference](/sdks/error-reference/midnight-js).
 
@@ -91,8 +129,8 @@ Wallet SDK errors are often Effect `Data.TaggedError` instances. Use `Effect.cat
 **Errors**: `ConnectionError` (`_tag: 'ConnectionError'`), `InvalidProtocolSchemeError` (`_tag: 'InvalidProtocolSchemeError'`), `FailedToDeriveWebSocketUrlError` (`_tag: 'FailedToDeriveWebSocketUrlError'`)
 
 **Known `ConnectionError` messages**:
-- `"Could not connect within specified time range (5s)"` — the node is unreachable or slow to respond.
-- `"Failed to retrieve genesis transactions"` — connected but genesis data is unavailable.
+- `"Could not connect within specified time range (5s)"`: The node is unreachable or slow to respond.
+- `"Failed to retrieve genesis transactions"`: The SDK connected, but genesis data is unavailable.
 
 **What to check**:
 
@@ -126,7 +164,7 @@ Always refer to the [Compatibility matrix](/relnotes/support-matrix) to check fo
 
 ### Insufficient funds
 
-**Errors**: `InsufficientFundsError` (`_tag: 'Wallet.InsufficientFunds'`), `InsufficientFundsError` (Capabilities — plain `Error`)
+**Errors**: `InsufficientFundsError` (`_tag: 'Wallet.InsufficientFunds'`), `InsufficientFundsError` (Capabilities, plain `Error`)
 
 The tagged-error variant exposes `tokenType: string` and `amount: bigint`. The capabilities variant is a plain JavaScript `Error` thrown during coin selection, not an Effect failure.
 

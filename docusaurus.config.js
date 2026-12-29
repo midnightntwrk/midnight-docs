@@ -193,20 +193,52 @@ const config = {
             to: '/getting-started/hello-world',
           },
           {
-            from: '/category/examples',
-            to: '/examples',
-          },
-          {
             from: '/category/tutorials',
             to: '/tutorials',
           },
+          // Retired Examples section
           {
-            from: '/category/contracts',
-            to: '/examples/contracts',
+            from: [
+              '/category/examples',
+              '/category/contracts',
+              '/category/dapps',
+              '/examples',
+              '/examples/contracts',
+              '/examples/dapps',
+            ],
+            to: '/tutorials',
           },
           {
-            from: '/category/dapps',
-            to: '/examples/dapps',
+            from: '/examples/contracts/calculator',
+            to: '/guides/private-state-witnesses',
+          },
+          {
+            from: '/examples/contracts/token-transfers',
+            to: '/tokens/overview',
+          },
+          {
+            from: '/examples/contracts/private-guest-list',
+            to: '/tutorials/private-party/smart-contract',
+          },
+          {
+            from: '/examples/contracts/election',
+            to: '/concepts/how-midnight-works/keeping-data-private',
+          },
+          {
+            from: '/examples/contracts/private-reserve-auction',
+            to: '/guides/build-a-private-smart-contract',
+          },
+          {
+            from: '/examples/contracts/battleship-simple',
+            to: '/tutorials/battleship/smart-contract',
+          },
+          {
+            from: '/examples/dapps/leaderboard',
+            to: '/tutorials/leaderboard',
+          },
+          {
+            from: '/examples/dapps/zkloan',
+            to: '/tutorials/zk-loan',
           },
           // Retired Counter and Bulletin board tutorials and DApp examples
           {
@@ -288,7 +320,6 @@ const config = {
               '/tutorials/**',
               '/guides/**',
               '/how-to/**',
-              '/examples/**',
               '/concepts/**',
               '/tokens/**',
               '/compact/**',

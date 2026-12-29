@@ -102,6 +102,36 @@ Without the second check, a dishonest witness can return a smaller quotient with
 
 Run the checks on `Uint` values, as `chargeFee` does. `Field` arithmetic wraps around the field modulus, so a check on `Field` values can accept a result that is wrong as an integer. For more examples of the pattern, see [Verifying an off-chain computation with a witness](/guides/private-state-witnesses#verifying-an-off-chain-computation-with-a-witness) and the [ZK Loan tutorial](/tutorials/zk-loan/smart-contract).
 
+## Bounds on witness values
+
+A witness value has no bound beyond its declared return type. Compact enforces that type and nothing else. In this smart contract, saved as `witness-range.compact`, `getSmall` can return any value from 0 to 255:
+
+```compact
+pragma language_version 0.29;
+
+export ledger stored: Uint<8>;
+
+witness getSmall(): Uint<8>;
+
+export circuit store(): [] {
+  stored = disclose(getSmall());
+}
+```
+
+Compact checks the type in two places:
+
+- **In the generated JavaScript:** the contract checks each witness result before the circuit uses it. If `getSmall` returns `256n`, `-1n`, or a JavaScript `number` such as `7` instead of a `bigint`, the call fails before proving starts:
+
+  ```text
+  CompactError: type error: getSmall return value at witness-range.compact line 5 char 1; expected value of type Uint<0..256> but received 256n
+  ```
+
+  The message writes `Uint<8>` as the range `Uint<0..256>`, where the upper bound is exclusive.
+
+- **In the circuit:** the compiled circuit constrains the witness value to the same range, 8 bits for `Uint<8>`. Skipping the JavaScript check doesn't let a prover use an out-of-range value.
+
+A `Boolean` witness must return `true` or `false`, and a `Field` witness can return any field element. Any value inside the type's range passes both checks. If your logic needs a narrower bound, declare a narrower type or check the value with `assert`. A witness declared as `Uint<0..100>` can return only 0 to 99, and the circuit enforces that bound too.
+
 ## Dates and times
 
 Compact has no date or time type, and a circuit can't read the current time as a value. The standard library compares the block time with a value you pass in, using `blockTimeLt`, `blockTimeLte`, `blockTimeGt`, and `blockTimeGte`. Each takes a `Uint<64>` and returns a `Boolean`.
