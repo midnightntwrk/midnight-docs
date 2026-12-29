@@ -10,15 +10,11 @@ keywords: [midnight, wallet, build a wallet, wallet sdk, dapp connector api, bro
 tags: [wallet, wallet-sdk, dapp-connector, browser-extension, caip-372, proving, security]
 ---
 
-import Ledger8Banner from '@site/docs/_partials/_ledger8-banner.mdx';
-
 # Build a Midnight wallet
 
-<Ledger8Banner />
+This guide is for teams building a Midnight wallet: a browser extension, a mobile app, or a wallet embedded in another product. A wallet does two jobs. It holds the user's keys and funds, which the [Wallet SDK](/sdks/official/wallet-developer-guide) handles, and it answers DApps through the [DApp Connector API](https://github.com/midnightntwrk/midnight-dapp-connector-api/blob/v4.1.0/SPECIFICATION.md). The Wallet SDK guide shows the SDK calls. This guide covers what your product owns around them, and how to implement the wallet side of the connector.
 
-This guide is for teams building a Midnight wallet: a browser extension, a mobile app, or a wallet embedded in another product. A wallet does two jobs. It holds the user's keys and funds, which the [Wallet SDK](/sdks/official/wallet-developer-guide) handles, and it answers DApps through the [DApp Connector API](https://github.com/midnightntwrk/midnight-dapp-connector-api/blob/v4.0.1/SPECIFICATION.md). The Wallet SDK guide shows the SDK calls. This guide covers what your product owns around them, and how to implement the wallet side of the connector.
-
-The code on this page targets DApp Connector API 4.0.1 and Wallet SDK 1.2.0, the versions in the [support matrix](/relnotes/support-matrix).
+The code on this page targets DApp Connector API 4.1.0 and Wallet SDK 2.0.1, the versions in the [support matrix](/relnotes/support-matrix). Wallet SDK 2.0.1 runs ledger 9, which Mainnet, Preview, and Preprod all run.
 
 ## Prerequisites
 
@@ -26,24 +22,10 @@ The code on this page targets DApp Connector API 4.0.1 and Wallet SDK 1.2.0, the
 - You have a TypeScript project that a bundler builds, with `moduleResolution` set to `"bundler"`, and these packages installed. Every sample on this page type-checks against these exact versions.
 
   ```bash
-  npm install @midnight-ntwrk/dapp-connector-api@4.0.1 @midnightntwrk/wallet-sdk@1.2.0 @midnight-ntwrk/ledger-v8@8.1.3 @midnight-ntwrk/zkir-v2@2.1.1 rxjs@7.8.2
+  npm install @midnightntwrk/dapp-connector-api@4.1.0 @midnightntwrk/wallet-sdk@2.0.1 @midnightntwrk/zkir-v3@3.2.1 rxjs@7.8.2
   ```
 
-  Then pin `@scure/base` for the Wallet SDK's address package. `@midnightntwrk/wallet-sdk-address-format` 3.1.2 accepts any `@scure/base` 2.x, so npm installs 2.4.0 or later. From 2.4.0, `bech32m.decodeToBytes`, which `MidnightBech32m.parse` calls, rejects strings longer than 90 characters by default. Shielded addresses are 124 to 135 characters long, so `MidnightBech32m.parse` throws on every one of them. Add this override to your `package.json`, then run `npm install` again:
-
-  ```json
-  {
-    "overrides": {
-      "@midnightntwrk/wallet-sdk-address-format": {
-        "@scure/base": "2.3.0"
-      }
-    }
-  }
-  ```
-
-  Keep the pin scoped to that package, because a project-wide `@scure/base` pin breaks other Wallet SDK imports. This guide tested only npm's `overrides` form. You can remove the pin once the Wallet SDK passes a length limit to the decoder, which [midnight-wallet issue 842](https://github.com/midnightntwrk/midnight-wallet/issues/842) tracks.
-
-  The samples import the Wallet SDK through subpaths of the `@midnightntwrk/wallet-sdk` package, such as `@midnightntwrk/wallet-sdk/facade`. The Wallet SDK uses the `@midnightntwrk` npm scope, while the connector, ledger, and ZKIR packages use `@midnight-ntwrk`. For more about the two scopes, see [Installation](/sdks/official/wallet-developer-guide#installation) in the Wallet SDK guide.
+  The samples import the Wallet SDK through subpaths of the `@midnightntwrk/wallet-sdk` package, such as `@midnightntwrk/wallet-sdk/facade`, and the ledger from `@midnightntwrk/wallet-sdk/ledger/v9`. Every package on this page uses the `@midnightntwrk` npm scope, with no hyphen. The connector package is also published under the older `@midnight-ntwrk` scope for now, but new projects should use `@midnightntwrk`. `@midnightntwrk/zkir-v3` is the WebAssembly prover for the ZKIR version 3 circuits that the Compact toolchain builds for ledger 9.
 - To run the tests in the Verification sections, you also need Vitest and jsdom. The samples type-check with TypeScript 5.9.3.
 
   ```bash
@@ -57,12 +39,12 @@ The Wallet SDK is the engine of a wallet. It derives keys, syncs with the indexe
 
 | Area | What the Wallet SDK provides | What your wallet does |
 |---|---|---|
-| Keys | `HDWallet.fromSeed` derives the shielded, unshielded, and DUST keys from one seed | Create or import the recovery phrase, store the seed encrypted, unlock it, and clear key material from memory after use |
+| Keys | `WalletSeeds.fromMasterSeed` derives the shielded, unshielded, and DUST seeds from one master seed, and `HDWallet` gives finer control | Create or import the recovery phrase, store the seed encrypted, unlock it, and clear key material from memory after use |
 | Accounts | `selectAccount` picks the account index in the derivation path | If you support several accounts, show which account each DApp uses |
 | Sync | `WalletFacade.init`, `start`, `state()`, and `waitForSyncedState()` | Decide when the wallet syncs, show progress, and call `stop()` on shutdown |
 | Persistence | `serializeState()` and `restore()` on the shielded, unshielded, and DUST wallets | Store the serialized state for each wallet and network. Keep it private, because it lists the coins the wallet owns |
 | Services | Indexer, node, and proof server endpoints in the wallet configuration | Let the user choose endpoints, and report them to DApps through `getConfiguration` |
-| Proving | A proof server client by default, or WebAssembly proving with `makeWasmProvingService` | Choose where proofs run, for your own transactions and for DApps that call `getProvingProvider` |
+| Proving | A proof server named by `provingServerUrl`, or a backend for each ledger version in `provers`, such as `{ kind: 'wasm' }` for WebAssembly proving | Choose where proofs run, for your own transactions and for DApps that call `getProvingProvider` |
 | Terms and conditions | `WalletFacade.fetchTermsAndConditions` returns the URL and SHA-256 hash of the current terms from the indexer | Show the terms to your users |
 | Approvals | No prompts or UI | Every prompt: connections, permissions, transactions, and data signing |
 
@@ -85,7 +67,7 @@ A DApp finds your wallet through a small initial API object that you install on 
 - **Transactions as hex strings**: methods take and return serialized ledger transactions as strings. Use the hex encoding of `Transaction.serialize()`, which the [leaderboard tutorial](/tutorials/leaderboard/browser-dapp) and the Midnight.js testkit adapter both use.
 
 :::info[Code against the package types]
-Some type snippets in the specification differ from the 4.0.1 package. Code against `@midnight-ntwrk/dapp-connector-api`. For example, `getDustBalance` returns `{ cap, balance }` rather than a `bigint`, and `hintUsage` takes `WalletConnectedAPI` method names. The package also marks `Configuration.proverServerUri` as deprecated in favor of `getProvingProvider`.
+Some type snippets in the specification differ from the 4.1.0 package. Code against `@midnightntwrk/dapp-connector-api`. For example, `getDustBalance` returns `{ cap, balance }` rather than a `bigint`, and `hintUsage` takes `WalletConnectedAPI` method names. The package also marks `Configuration.proverServerUri` as deprecated in favor of `getProvingProvider`.
 :::
 
 {/* _mod-docs-content-type: CONCEPT */}
@@ -105,6 +87,7 @@ Your wallet decides what each DApp can see and do. The specification sets the ru
 | `Rejected` | The user declined this one request, for example after seeing what a transaction costs |
 | `InvalidRequest` | A malformed request, such as a transaction that doesn't deserialize |
 | `PermissionRejected` | The user or your policy doesn't allow this method for this DApp |
+| `InsufficientFunds` | A well-formed request that your wallet can't complete because it lacks the balance. Added in 4.1.0 |
 | `Disconnected` | The connection ended |
 
 **What to expose.** Treat balances, addresses, and history as data your users choose to share:
@@ -120,13 +103,13 @@ Your wallet decides what each DApp can see and do. The specification sets the ru
 
 Five connected API methods build, complete, or carry transactions. A method that returns a transaction must return one that's ready to submit: bound, signed, and proven. It can still carry an imbalance, depending on the method and its options.
 
-**Balancing a smart contract call.** `balanceUnsealedTransaction` is the method DApps use most. The DApp proves its smart contract call and sends the transaction unbound, as the ledger type `Transaction<SignatureEnabled, Proof, PreBinding>`. Your wallet adds the inputs and outputs that balance each token and pays the fee. Smart contract calls need this method because the wallet adds its inputs and outputs to the same intent as the call.
+**Balancing a smart contract call.** `balanceUnsealedTransaction` is the method DApps use most. The DApp proves its smart contract call and sends the transaction unbound, as the ledger 9 type `Transaction<SignatureEnabled, Proof, PreBinding>`. Your wallet adds the inputs and outputs that balance each token and pays the fee. Smart contract calls need this method because the wallet adds its inputs and outputs to the same intent as the call.
 
 **Balancing a finished transaction.** `balanceSealedTransaction` takes a bound transaction, `Transaction<SignatureEnabled, Proof, Binding>`, such as the other side of a swap. Your wallet balances it in a separate intent. That can fail for smart contracts that use fallible sections, so DApps use `balanceUnsealedTransaction` for those.
 
 **Payments.** `makeTransfer` asks your wallet to build a transfer to the outputs the DApp lists. Each recipient is a Bech32m address of the output's kind, for the connected network.
 
-**Swaps.** `makeIntent` builds a deliberately imbalanced transaction, with a surplus of `desiredInputs` and a shortage of `desiredOutputs`. The other party completes it, for example with `balanceSealedTransaction`. The `intentId` option sets the intent's segment. Use `1` so that no merged transaction runs actions before this intent. Use a specific number to assign that segment, or `"random"` to let the wallet pick one. When a swap moves unshielded tokens, Wallet SDK 1.2.0 places its intent in segment 1, so the sample on this page rejects any other number. With `"random"`, that intent also lands in segment 1, so you can't merge two such intents into one transaction. A swap of shielded tokens alone creates no intent of its own.
+**Swaps.** `makeIntent` builds a deliberately imbalanced transaction, with a surplus of `desiredInputs` and a shortage of `desiredOutputs`. The other party completes it, for example with `balanceSealedTransaction`. The `intentId` option sets the intent's segment. Use `1` so that no merged transaction runs actions before this intent. Use a specific number to assign that segment, or `"random"` to let the wallet pick one. When a swap moves unshielded tokens, Wallet SDK 2.0.1 places its intent in segment 1, so the sample on this page rejects any other number. With `"random"`, that intent also lands in segment 1, so you can't merge two such intents into one transaction. A swap of shielded tokens alone creates no intent of its own.
 
 **Fees.** Every method that builds or balances a transaction takes a `payFees` option. It defaults to `true`, and `makeIntent` requires it. With `payFees: false`, your wallet must not add a `DustSpend`, so that another party, such as a sponsor service, can pay the fee.
 
@@ -141,7 +124,7 @@ Five connected API methods build, complete, or carry transactions. A method that
 {/* _mod-docs-content-type: REFERENCE */}
 ## Connector methods and the Wallet SDK
 
-This table maps each connected API method to the Wallet SDK 1.2.0 call behind it, for when you implement or debug a method. The samples in [Implementing the connected API](#implementing-the-connected-api) follow it. In the table, `state()` is `WalletFacade.state()`.
+This table maps each connected API method to the Wallet SDK 2.0.1 call behind it, for when you implement or debug a method. The samples in [Implementing the connected API](#implementing-the-connected-api) follow it. In the table, `state()` is `WalletFacade.state()`.
 
 | Connected API method | Wallet SDK call | Notes |
 |---|---|---|
@@ -151,17 +134,19 @@ This table maps each connected API method to the Wallet SDK 1.2.0 call behind it
 | `getShieldedAddresses` | `state()` then `shielded.address`, `shielded.coinPublicKey`, and `shielded.encryptionPublicKey` | Encode each one with the address-format codecs |
 | `getUnshieldedAddress` | `getBech32Address()` on the unshielded keystore | |
 | `getDustAddress` | `state()` then `dust.address` | Encode it with `MidnightBech32m.encode` |
-| `balanceUnsealedTransaction` | `balanceUnboundTransaction` | Then `signRecipe` and `finalizeRecipe` |
-| `balanceSealedTransaction` | `balanceFinalizedTransaction` | Then `signRecipe` and `finalizeRecipe` |
+| `balanceUnsealedTransaction` | `adoptTransaction` with `'Unbound'`, then `balanceUnboundTransaction` | Then `signRecipe` and `finalizeRecipe` |
+| `balanceSealedTransaction` | `adoptTransaction` with `'Finalized'`, then `balanceFinalizedTransaction` | Then `signRecipe` and `finalizeRecipe` |
 | `makeTransfer` | `transferTransaction` | Parse recipients with `MidnightBech32m.parse` |
-| `makeIntent` | `initSwap` | `initSwap` takes no intent ID, and puts any unshielded part in segment 1. It ignores the outputs of a kind whose inputs key is missing, and its `payFees` defaults to `false`, so pass both input keys and `payFees` |
-| `submitTransaction` | `submitTransaction` | The SDK returns a transaction identifier, and the connector method returns nothing |
-| `signData` | `signData` on the unshielded keystore | Sign the prefixed message |
-| `getProvingProvider` | `provingProvider` from `@midnight-ntwrk/zkir-v2` | Wrap the DApp's key material |
+| `makeIntent` | `initSwap` | `initSwap` takes no intent ID, and puts any unshielded part in segment 1. Its `payFees` defaults to `false`, so pass `payFees` |
+| `submitTransaction` | `adoptTransaction` with `'Finalized'`, then `submitTransaction` | The SDK returns a transaction identifier, and the connector method returns nothing |
+| `signData` | `signDataAsync` on the unshielded keystore | Sign the prefixed message. The SDK returns `{ tag, value }` objects for the signature and the verifying key |
+| `getProvingProvider` | `provingProvider` from `@midnightntwrk/zkir-v3` | Wrap the DApp's key material |
 | `getTxHistory` | No direct equivalent | The facade's `getAllFromTxHistory()` entries carry no per-segment `executionStatus` |
 | `getConfiguration`, `getConnectionStatus`, `hintUsage` | None | Your wallet's own state |
 
 For balancing, `payFees: false` maps to `tokenKindsToBalance: ['shielded', 'unshielded']`, which leaves DUST out.
+
+DApps send transactions as hex strings with no ledger version attached. `adoptTransaction` reads the bytes with the ledger version the wallet is acting at, and throws `WireFormatError` when they belong to another version or another stage. Report that as `InvalidRequest`.
 
 {/* _mod-docs-content-type: PROCEDURE */}
 ## Installing the initial API
@@ -170,10 +155,10 @@ Install your initial API as soon as the page loads, so DApps find your wallet wh
 
 ### Procedure
 
-1. Build the initial API object. Keep `rdns` stable for the life of your product, and set `apiVersion` to the exact version of `@midnight-ntwrk/dapp-connector-api` you implement. `connect` starts a new session on every call. Permission decisions carry over between sessions on the same network. `createConnectedAPI` comes from [Implementing the connected API](#implementing-the-connected-api).
+1. Build the initial API object. Keep `rdns` stable for the life of your product, and set `apiVersion` to the exact version of `@midnightntwrk/dapp-connector-api` you implement. `connect` starts a new session on every call. Permission decisions carry over between sessions on the same network. `createConnectedAPI` comes from [Implementing the connected API](#implementing-the-connected-api).
 
    ```typescript title="src/initial-api.ts"
-   import { ErrorCodes, type ConnectedAPI, type InitialAPI } from '@midnight-ntwrk/dapp-connector-api';
+   import { ErrorCodes, type ConnectedAPI, type InitialAPI } from '@midnightntwrk/dapp-connector-api';
    import { createConnectedAPI } from './connected-api';
    import { ConnectorError } from './errors';
    import type { MethodName, Session, WalletContext } from './session';
@@ -186,7 +171,7 @@ Install your initial API as soon as the page loads, so DApps find your wallet wh
        rdns: 'com.example.wallet', // Keep this stable for the life of the product.
        name: 'Example Wallet',
        icon: 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4=',
-       apiVersion: '4.0.1', // The exact @midnight-ntwrk/dapp-connector-api version you implement.
+       apiVersion: '4.1.0', // The exact @midnightntwrk/dapp-connector-api version you implement.
 
        // Each call starts a separate session, so a DApp can reconnect cleanly.
        connect: async (networkId: string): Promise<ConnectedAPI> => {
@@ -213,7 +198,7 @@ Install your initial API as soon as the page loads, so DApps find your wallet wh
 2. Install the object under `window.midnight`. The first wallet on the page creates `window.midnight` as a non-writable, non-configurable property. Each wallet then adds its entry under a fresh UUIDv4 key, frozen, non-writable, and non-configurable.
 
    ```typescript title="src/install.ts"
-   import type { InitialAPI } from '@midnight-ntwrk/dapp-connector-api';
+   import type { InitialAPI } from '@midnightntwrk/dapp-connector-api';
 
    export function installInitialAPI(initialAPI: InitialAPI): string {
      // The first wallet to arrive creates window.midnight and locks the property.
@@ -247,7 +232,7 @@ This test installs your wallet next to a second one. It then does what a DApp do
 
 ```typescript title="test/install.test.ts"
 // @vitest-environment jsdom
-import type { Configuration, InitialAPI } from '@midnight-ntwrk/dapp-connector-api';
+import type { Configuration, InitialAPI } from '@midnightntwrk/dapp-connector-api';
 import { describe, expect, it } from 'vitest';
 import { createInitialAPI } from '../src/initial-api';
 import { installInitialAPI } from '../src/install';
@@ -275,7 +260,7 @@ describe('Initial API', () => {
       rdns: 'org.other.wallet',
       name: 'Other',
       icon: 'data:,',
-      apiVersion: '4.0.1',
+      apiVersion: '4.1.0',
       connect: async () => {
         throw new Error('not used');
       },
@@ -364,8 +349,7 @@ Build one connected API object for each connection, and back it with a running `
 1. Define what a running wallet and a session hold. `WalletContext` is a running wallet for one network, and `Session` records what one `connect` call can do. `WalletUI` stands in for your own prompts.
 
    ```typescript title="src/session.ts"
-   import type { Configuration, WalletConnectedAPI } from '@midnight-ntwrk/dapp-connector-api';
-   import type * as ledger from '@midnight-ntwrk/ledger-v8';
+   import type { Configuration, WalletConnectedAPI } from '@midnightntwrk/dapp-connector-api';
    import type { BalancingRecipe, WalletFacade } from '@midnightntwrk/wallet-sdk/facade';
    import type { UnshieldedKeystore } from '@midnightntwrk/wallet-sdk/unshielded';
 
@@ -379,11 +363,9 @@ Build one connected API object for each connection, and back it with a running `
      approveSignData(origin: string, data: Uint8Array): Promise<boolean>;
    };
 
-   // A running wallet for one network.
+   // A running wallet for one network. The facade holds the keys it was started with.
    export type WalletContext = {
      facade: WalletFacade;
-     shieldedSecretKeys: ledger.ZswapSecretKeys;
-     dustSecretKey: ledger.DustSecretKey;
      unshieldedKeystore: UnshieldedKeystore;
      // The endpoints you report to DApps from getConfiguration.
      services: Configuration;
@@ -403,7 +385,7 @@ Build one connected API object for each connection, and back it with a running `
 2. Add the error class and the permission check. The check asks the user the first time a DApp calls a method, and remembers the answer while the page is open. `toConnectorError` turns Wallet SDK failures into `InternalError`, so DApps always receive a `DAppConnectorAPIError`.
 
    ```typescript title="src/errors.ts"
-   import { ErrorCodes, type APIError, type ErrorCode } from '@midnight-ntwrk/dapp-connector-api';
+   import { ErrorCodes, type APIError, type ErrorCode } from '@midnightntwrk/dapp-connector-api';
    import type { MethodName, Session, WalletContext } from './session';
 
    export class ConnectorError extends Error implements APIError {
@@ -446,7 +428,7 @@ Build one connected API object for each connection, and back it with a running `
 3. Implement the methods that read wallet data. `getConfiguration` returns the endpoints you chose to report. This sample doesn't ask permission for `getConnectionStatus`, though the specification lets your wallet refuse any method.
 
    ```typescript title="src/read-methods.ts"
-   import type { ConnectedAPI } from '@midnight-ntwrk/dapp-connector-api';
+   import type { ConnectedAPI } from '@midnightntwrk/dapp-connector-api';
    import {
      MidnightBech32m,
      ShieldedCoinPublicKey,
@@ -533,8 +515,7 @@ Build one connected API object for each connection, and back it with a running `
 4. Implement the transaction methods. Each one turns the DApp's request into a Wallet SDK balancing recipe and shows the user what they're approving. It then signs, proves, and serializes the result. If the user declines or a step fails, `revert` releases the coins the Wallet SDK set aside for the transaction.
 
    ```typescript title="src/transaction-methods.ts"
-   import { ErrorCodes, type ConnectedAPI, type DesiredOutput } from '@midnight-ntwrk/dapp-connector-api';
-   import * as ledger from '@midnight-ntwrk/ledger-v8';
+   import { ErrorCodes, type ConnectedAPI, type DesiredOutput } from '@midnightntwrk/dapp-connector-api';
    import { MidnightBech32m, ShieldedAddress, UnshieldedAddress } from '@midnightntwrk/wallet-sdk/address-format';
    import type {
      BalancingRecipe,
@@ -570,7 +551,6 @@ Build one connected API object for each connection, and back it with a running `
    }
 
    export function transactionMethods(ctx: WalletContext, session: Session): TransactionMethods {
-     const secretKeys = { shieldedSecretKeys: ctx.shieldedSecretKeys, dustSecretKey: ctx.dustSecretKey };
      const ttl = () => new Date(Date.now() + 60 * 60 * 1000);
      // payFees defaults to true. With payFees: false, leave DUST out so no DustSpend is added.
      const tokenKinds = (payFees = true): 'all' | ('shielded' | 'unshielded')[] =>
@@ -587,7 +567,7 @@ Build one connected API object for each connection, and back it with a running `
          throw new ConnectorError(ErrorCodes.Rejected, `The user declined ${method}.`);
        }
        try {
-         const signed = await ctx.facade.signRecipe(recipe, (payload) => ctx.unshieldedKeystore.signData(payload));
+         const signed = await ctx.facade.signRecipe(recipe, (payload) => ctx.unshieldedKeystore.signDataAsync(payload));
          const finalized = await ctx.facade.finalizeRecipe(signed);
          return { tx: toHex(finalized.serialize()) };
        } catch (error) {
@@ -595,6 +575,10 @@ Build one connected API object for each connection, and back it with a running `
          throw toConnectorError(error);
        }
      }
+
+     // DApps send transactions with no ledger version. adoptTransaction reads them at the version the wallet acts at.
+     const adopt = <S extends 'Unbound' | 'Finalized'>(tx: string, stage: S) =>
+       invalidInput(() => ctx.facade.adoptTransaction(fromHex(tx), stage));
 
      // Recipients arrive as Bech32m strings and must belong to the session's network.
      function toTransfers(outputs: DesiredOutput[]): CombinedTokenTransfer[] {
@@ -623,16 +607,9 @@ Build one connected API object for each connection, and back it with a running `
        // A smart contract call from the DApp: proven, not yet bound.
        balanceUnsealedTransaction: async (tx, options) => {
          await requireAccess(ctx, session, 'balanceUnsealedTransaction');
-         const unbound = invalidInput(() =>
-           ledger.Transaction.deserialize<ledger.SignatureEnabled, ledger.Proof, ledger.PreBinding>(
-             'signature',
-             'proof',
-             'pre-binding',
-             fromHex(tx),
-           ),
-         );
+         const unbound = adopt(tx, 'Unbound');
          return settle('balanceUnsealedTransaction', () =>
-           ctx.facade.balanceUnboundTransaction(unbound, secretKeys, {
+           ctx.facade.balanceUnboundTransaction(unbound, {
              ttl: ttl(),
              tokenKindsToBalance: tokenKinds(options?.payFees),
            }),
@@ -642,16 +619,9 @@ Build one connected API object for each connection, and back it with a running `
        // A finished transaction, such as the other side of a swap.
        balanceSealedTransaction: async (tx, options) => {
          await requireAccess(ctx, session, 'balanceSealedTransaction');
-         const sealed = invalidInput(() =>
-           ledger.Transaction.deserialize<ledger.SignatureEnabled, ledger.Proof, ledger.Binding>(
-             'signature',
-             'proof',
-             'binding',
-             fromHex(tx),
-           ),
-         );
+         const sealed = adopt(tx, 'Finalized');
          return settle('balanceSealedTransaction', () =>
-           ctx.facade.balanceFinalizedTransaction(sealed, secretKeys, {
+           ctx.facade.balanceFinalizedTransaction(sealed, {
              ttl: ttl(),
              tokenKindsToBalance: tokenKinds(options?.payFees),
            }),
@@ -662,40 +632,33 @@ Build one connected API object for each connection, and back it with a running `
          await requireAccess(ctx, session, 'makeTransfer');
          const transfers = toTransfers(desiredOutputs);
          return settle('makeTransfer', () =>
-           ctx.facade.transferTransaction(transfers, secretKeys, { ttl: ttl(), payFees: options?.payFees ?? true }),
+           ctx.facade.transferTransaction(transfers, { ttl: ttl(), payFees: options?.payFees ?? true }),
          );
        },
 
        makeIntent: async (desiredInputs, desiredOutputs, options) => {
          await requireAccess(ctx, session, 'makeIntent');
-         // Wallet SDK 1.2.0 puts an unshielded swap intent in segment 1, so no other segment can be honored.
+         // Wallet SDK 2.0.1 puts an unshielded swap intent in segment 1, so no other segment can be honored.
          if (typeof options.intentId === 'number' && options.intentId !== 1) {
            throw new ConnectorError(ErrorCodes.InvalidRequest, 'This wallet creates intents in segment 1 only.');
          }
          if (typeof options.payFees !== 'boolean') {
            throw new ConnectorError(ErrorCodes.InvalidRequest, 'makeIntent needs a payFees option.');
          }
-         // Pass both keys: in Wallet SDK 1.2.0, initSwap ignores the outputs of a kind with no inputs key.
+         // Group the requested inputs by kind and token type.
          const inputs: Required<CombinedSwapInputs> = { shielded: {}, unshielded: {} };
          for (const { kind, type, value } of desiredInputs) {
            inputs[kind][type] = (inputs[kind][type] ?? 0n) + value;
          }
          const outputs = toTransfers(desiredOutputs);
          return settle('makeIntent', () =>
-           ctx.facade.initSwap(inputs, outputs, secretKeys, { ttl: ttl(), payFees: options.payFees }),
+           ctx.facade.initSwap(inputs, outputs, { ttl: ttl(), payFees: options.payFees }),
          );
        },
 
        submitTransaction: async (tx) => {
          await requireAccess(ctx, session, 'submitTransaction');
-         const sealed = invalidInput(() =>
-           ledger.Transaction.deserialize<ledger.SignatureEnabled, ledger.Proof, ledger.Binding>(
-             'signature',
-             'proof',
-             'binding',
-             fromHex(tx),
-           ),
-         );
+         const sealed = adopt(tx, 'Finalized');
          await ctx.facade.submitTransaction(sealed).catch((error: unknown) => {
            throw toConnectorError(error);
          });
@@ -710,10 +673,10 @@ Build one connected API object for each connection, and back it with a running `
 
    Once `finalizeRecipe` returns, the Wallet SDK tracks the transaction as pending. If the DApp never submits it, its coins stay set aside until the transaction expires. That's the earliest intent TTL or three hours after the wallet created it, the ledger's DUST grace period, whichever comes first. In this sample it's the one-hour TTL. The Wallet SDK releases the coins only while the wallet is running, because its pending-transaction tracker checks once a second.
 
-5. Implement `signData`. Decode the data as the `encoding` option says, then sign `midnight_signed_message:<size>:` followed by the decoded bytes, where `<size>` is their length in bytes. The 4.0.1 types don't say which form `data` takes in the result, and this sample returns the string the DApp sent. [MIP-0031](https://github.com/midnightntwrk/midnight-improvement-proposals/blob/main/mips/mip-0031-message-signing/mip-0031-message-signing.md), still a proposal, has `data` carry the whole prefixed message, hex-encoded, instead.
+5. Implement `signData`. Decode the data as the `encoding` option says, then sign `midnight_signed_message:<size>:` followed by the decoded bytes, where `<size>` is their length in bytes. The Wallet SDK returns the signature and the verifying key as `{ tag, value }` objects, and the connector takes their hex `value` strings. Since 4.1.0, the result can also name its signature `scheme`. The keystore in this sample signs with Schnorr, so the sample reports `schnorr_bip340`, the scheme a DApp assumes when the field is missing. The 4.1.0 types don't say which form `data` takes in the result, and this sample returns the string the DApp sent. [MIP-0031](https://github.com/midnightntwrk/midnight-improvement-proposals/blob/main/mips/mip-0031-message-signing/mip-0031-message-signing.md), still a proposal, has `data` carry the whole prefixed message, hex-encoded, instead.
 
    ```typescript title="src/sign-data.ts"
-   import { ErrorCodes, type ConnectedAPI, type SignDataOptions } from '@midnight-ntwrk/dapp-connector-api';
+   import { ErrorCodes, type ConnectedAPI, type SignDataOptions } from '@midnightntwrk/dapp-connector-api';
    import { ConnectorError, requireAccess } from './errors';
    import type { Session, WalletContext } from './session';
 
@@ -751,26 +714,29 @@ Build one connected API object for each connection, and back it with a running `
          if (!(await ctx.ui.approveSignData(session.origin, bytes))) {
            throw new ConnectorError(ErrorCodes.Rejected, 'The user declined to sign.');
          }
+         const signature = await ctx.unshieldedKeystore.signDataAsync(prefixMessage(bytes));
          return {
+           // The keystore in this sample was created with kind 'schnorr'.
+           scheme: 'schnorr_bip340',
            data,
-           signature: ctx.unshieldedKeystore.signData(prefixMessage(bytes)),
-           verifyingKey: ctx.unshieldedKeystore.getPublicKey(),
+           signature: signature.value,
+           verifyingKey: ctx.unshieldedKeystore.getPublicKey().value,
          };
        },
      };
    }
    ```
 
-6. Implement delegated proving. This sample proves locally in WebAssembly. It reads the DApp's circuits through the DApp's `KeyMaterialProvider`. For Midnight's own Zswap and DUST circuits, it uses the key material that the Wallet SDK's prover client downloads on first use.
+6. Implement delegated proving. This sample proves locally in WebAssembly with `@midnightntwrk/zkir-v3`, because the Compact toolchain builds ZKIR version 3 circuits for ledger 9. It reads the DApp's circuits through the DApp's `KeyMaterialProvider`. For Midnight's own Zswap and DUST circuits, and for the public parameters, it uses the key material that the Wallet SDK's prover client downloads on first use.
 
    ```typescript title="src/proving.ts"
-   import type { ConnectedAPI } from '@midnight-ntwrk/dapp-connector-api';
+   import type { ConnectedAPI } from '@midnightntwrk/dapp-connector-api';
    import { WasmProver } from '@midnightntwrk/wallet-sdk/prover-client/effect';
-   import { provingProvider, type KeyMaterialProvider } from '@midnight-ntwrk/zkir-v2';
+   import { provingProvider, type KeyMaterialProvider } from '@midnightntwrk/zkir-v3';
    import { requireAccess } from './errors';
    import type { Session, WalletContext } from './session';
 
-   // Zswap and DUST keys and public parameters, downloaded on first use from a development bucket fixed in the SDK, with no status or hash check.
+   // Ledger 9 Zswap and DUST keys and public parameters, downloaded on first use and checked against the ledger release's SHA-256 hashes.
    const builtInKeys = WasmProver.makeDefaultKeyMaterialProvider();
 
    export function provingMethods(ctx: WalletContext, session: Session): Pick<ConnectedAPI, 'getProvingProvider'> {
@@ -801,12 +767,14 @@ Build one connected API object for each connection, and back it with a running `
 
    To prove on a proof server instead, send the key material with each request, as `httpClientProvingProvider` in Midnight.js does. The Wallet SDK's `WasmProver`, exported from `@midnightntwrk/wallet-sdk/prover-client/effect`, runs a WebAssembly prover in a Web Worker.
 
-   `WasmProver.makeDefaultKeyMaterialProvider` downloads its keys and parameters from a development S3 bucket, `midnight-s3-fileshare-dev-eu-west-1`, fixed in the Wallet SDK. It doesn't check that a download succeeded, and it doesn't verify hashes. For a production wallet, host or pin that material yourself and verify its hashes.
+   `WasmProver.makeDefaultKeyMaterialProvider` downloads the ledger 9 keys and parameters from `https://srs.midnight.network/` by default. It checks every file against the SHA-256 hash that the ledger release declares, and refuses a file that doesn't match. The check needs Web Crypto, so serve your wallet from a secure context. To read the files from a host of your own, pass its URL as `source`.
+
+   If your wallet runs as a web page, host the files yourself. `srs.midnight.network` sends no CORS headers, so a browser blocks a page on another origin from reading them.
 
 7. Assemble the object and freeze it. This sample has no transaction history to report, so it declines `getTxHistory`.
 
    ```typescript title="src/connected-api.ts"
-   import { ErrorCodes, type ConnectedAPI } from '@midnight-ntwrk/dapp-connector-api';
+   import { ErrorCodes, type ConnectedAPI } from '@midnightntwrk/dapp-connector-api';
    import { ConnectorError, recordDecision } from './errors';
    import { provingMethods } from './proving';
    import { readMethods } from './read-methods';
@@ -839,10 +807,9 @@ Build one connected API object for each connection, and back it with a running `
 
 ### Verification
 
-This test needs no network. It derives a real unshielded key and checks that `signData` signs the prefixed message. It checks that a refused permission sticks and that `hintUsage` grants the hinted methods. With a stub facade, it checks that `makeIntent` passes both input kinds to `initSwap` and that a Wallet SDK failure reaches the DApp as `InternalError`. It checks that `makeTransfer` decodes a real shielded Bech32m recipient, which fails without the `@scure/base` override. Finally, it checks the codes for bad input and a lost connection. A full transaction needs a synced, funded wallet, so this test doesn't build one.
+This test needs no network. It derives a real unshielded key and checks that `signData` signs the prefixed message. It checks that a refused permission sticks and that `hintUsage` grants the hinted methods. With a stub facade, it checks that `makeIntent` groups the inputs by kind for `initSwap` and that a Wallet SDK failure reaches the DApp as `InternalError`. It checks that `makeTransfer` decodes a real shielded Bech32m recipient. Finally, it checks the codes for bad input and a lost connection. A full transaction needs a synced, funded wallet, so this test doesn't build one.
 
 ```typescript title="test/connected-api.test.ts"
-import * as ledger from '@midnight-ntwrk/ledger-v8';
 import {
   MidnightBech32m,
   ShieldedAddress,
@@ -850,7 +817,8 @@ import {
   ShieldedEncryptionPublicKey,
 } from '@midnightntwrk/wallet-sdk/address-format';
 import type { CombinedTokenTransfer } from '@midnightntwrk/wallet-sdk/facade';
-import { HDWallet, Roles } from '@midnightntwrk/wallet-sdk/hd';
+import { WalletSeeds } from '@midnightntwrk/wallet-sdk/hd';
+import * as ledger from '@midnightntwrk/wallet-sdk/ledger/v9';
 import { createKeystore } from '@midnightntwrk/wallet-sdk/unshielded';
 import { describe, expect, it } from 'vitest';
 import { createConnectedAPI } from '../src/connected-api';
@@ -858,19 +826,14 @@ import type { MethodName, Session, WalletContext } from '../src/session';
 import { prefixMessage } from '../src/sign-data';
 
 function unshieldedKey(): Uint8Array {
-  const seed = new Uint8Array(32).fill(7);
-  const hd = HDWallet.fromSeed(seed);
-  if (hd.type !== 'seedOk') throw new Error('bad seed');
-  const derived = hd.hdWallet.selectAccount(0).selectRole(Roles.NightExternal).deriveKeyAt(0);
-  if (derived.type !== 'keyDerived') throw new Error('derivation failed');
-  return derived.key;
+  return WalletSeeds.fromMasterSeed(new Uint8Array(32).fill(7)).unshielded;
 }
 
 function setup(denied: MethodName[] = [], facade: object = {}) {
   const prompts: MethodName[][] = [];
   const ctx = {
     facade,
-    unshieldedKeystore: createKeystore(unshieldedKey(), 'preprod'),
+    unshieldedKeystore: createKeystore({ kind: 'schnorr', secret: unshieldedKey() }, 'preprod'),
     ui: {
       approveMethods: async (_origin: string, methods: MethodName[]) => {
         prompts.push(methods);
@@ -894,11 +857,14 @@ describe('Connected API', () => {
     const { api } = setup();
     const result = await api.signData('hello midnight', { encoding: 'text', keyType: 'unshielded' });
     const raw = new TextEncoder().encode('hello midnight');
+    const verifyingKey = { tag: 'schnorr' as const, value: result.verifyingKey };
+    const signature = { tag: 'schnorr' as const, value: result.signature };
 
     expect(new TextDecoder().decode(prefixMessage(raw))).toBe('midnight_signed_message:14:hello midnight');
     expect(result.data).toBe('hello midnight');
-    expect(ledger.verifySignature(result.verifyingKey, prefixMessage(raw), result.signature)).toBe(true);
-    expect(ledger.verifySignature(result.verifyingKey, raw, result.signature)).toBe(false);
+    expect(result.scheme).toBe('schnorr_bip340');
+    expect(ledger.verifySignature(verifyingKey, prefixMessage(raw), signature)).toBe(true);
+    expect(ledger.verifySignature(verifyingKey, raw, signature)).toBe(false);
   });
 
   it('keeps a refused permission for the rest of the session', async () => {
@@ -917,7 +883,7 @@ describe('Connected API', () => {
     expect(unshieldedAddress.startsWith('mn_addr_preprod1')).toBe(true);
   });
 
-  it('passes both input kinds to initSwap and wraps Wallet SDK failures', async () => {
+  it('groups the inputs by kind for initSwap and wraps Wallet SDK failures', async () => {
     let received: unknown;
     const facade = {
       initSwap: async (inputs: unknown) => {
@@ -981,7 +947,7 @@ describe('Connected API', () => {
  ✓ test/connected-api.test.ts > Connected API > signs the prefixed message, not the raw data
  ✓ test/connected-api.test.ts > Connected API > keeps a refused permission for the rest of the session
  ✓ test/connected-api.test.ts > Connected API > grants hinted methods and returns Bech32m addresses for the session network
- ✓ test/connected-api.test.ts > Connected API > passes both input kinds to initSwap and wraps Wallet SDK failures
+ ✓ test/connected-api.test.ts > Connected API > groups the inputs by kind for initSwap and wraps Wallet SDK failures
  ✓ test/connected-api.test.ts > Connected API > decodes a shielded Bech32m recipient for makeTransfer
  ✓ test/connected-api.test.ts > Connected API > rejects malformed transactions and reports a lost connection
 
@@ -996,11 +962,11 @@ DApps learn which network and services to use from your wallet, and which connec
 
 **Network IDs.** The specification fixes one network ID: `mainnet`. For other networks, accept the IDs that your Wallet SDK configuration uses, such as `preview`, `preprod`, and `undeployed`. Reject any network your wallet can't connect to.
 
-**Configuration.** `getConfiguration` returns `indexerUri`, `indexerWsUri`, `substrateNodeUri`, `networkId`, and an optional `proverServerUri`. Point them at deployments that match the network, preferably the ones your wallet uses, so DApps follow the user's choice of services. A DApp can compare `networkId` with the network it asked for. The package marks `proverServerUri` as deprecated, and the 4.0.0 release notes plan to remove it in 5.0.0. Some DApps still read it, so report it while the user has a proof server configured.
+**Configuration.** `getConfiguration` returns `indexerUri`, `indexerWsUri`, `substrateNodeUri`, `networkId`, and an optional `proverServerUri`. Point them at deployments that match the network, preferably the ones your wallet uses, so DApps follow the user's choice of services. A DApp can compare `networkId` with the network it asked for. The package marks `proverServerUri` as deprecated in favor of `getProvingProvider`. Some DApps still read it, so report it while the user has a proof server configured.
 
 **Connection status.** `getConnectionStatus` returns `{ status: 'connected', networkId }` while the session is live, and `{ status: 'disconnected' }` after it ends.
 
-**API versions.** Set `apiVersion` to the exact version of `@midnight-ntwrk/dapp-connector-api` you implemented, such as `4.0.1`. DApps check it against the semver range they support and skip wallets outside it. Pin the package to an exact version, and update `apiVersion` when you upgrade. Version 4.0.1 is a patch release that added `payFees` to `balanceUnsealedTransaction`, `balanceSealedTransaction`, and `makeTransfer`. `makeIntent` already had it.
+**API versions.** Set `apiVersion` to the exact version of `@midnightntwrk/dapp-connector-api` you implemented, such as `4.1.0`. DApps check it against the semver range they support and skip wallets outside it. Pin the package to an exact version, and update `apiVersion` when you upgrade. Version 4.1.0 is a backwards-compatible minor release. It moved the package to the `@midnightntwrk` scope, and added the optional `scheme` field on the `signData` result and the `InsufficientFunds` error code.
 
 {/* _mod-docs-content-type: REFERENCE */}
 ## Security checklist for wallet builders
@@ -1019,9 +985,9 @@ Work through this list before you ship your connector.
 
 ## Additional resources
 
-- [DApp Connector API specification, version 4.0.1](https://github.com/midnightntwrk/midnight-dapp-connector-api/blob/v4.0.1/SPECIFICATION.md)
+- [DApp Connector API specification, version 4.1.0](https://github.com/midnightntwrk/midnight-dapp-connector-api/blob/v4.1.0/SPECIFICATION.md)
 - [DApp Connector API reference](/api-reference/dapp-connector)
-- [DApp Connector API 4.0.1 release notes](/relnotes/dapp-connector-api/dapp-connector-api-4-0-1)
+- [DApp Connector API 4.1.0 release notes](/relnotes/dapp-connector-api/dapp-connector-api-4-1-0)
 - [Midnight Wallet SDK guide](/sdks/official/wallet-developer-guide)
 - [Running a wallet in a Node.js service](/guides/node-server-wallet)
 - [`DAppConnectorWalletAdapter` in testkit-js](/api-reference/testkit-js/classes/DAppConnectorWalletAdapter), a test wallet that implements the connected API on the Wallet SDK. It's a test helper, not a conformance reference: for example, its `signData` doesn't add the required prefix.

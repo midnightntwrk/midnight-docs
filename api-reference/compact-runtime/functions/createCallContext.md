@@ -1,8 +1,8 @@
-[**@midnight-ntwrk/compact-runtime v0.21.0**](../README.md)
+[**@midnightntwrk/compact-runtime-v1 v0.23.0**](../README.md)
 
 ***
 
-[@midnight-ntwrk/compact-runtime](../globals.md) / createCallContext
+[@midnightntwrk/compact-runtime-v1](../globals.md) / createCallContext
 
 # Function: createCallContext()
 
@@ -15,7 +15,8 @@ function createCallContext<PS>(
    privateState, 
    maybeTime?, 
    parentBlockHash?, 
-caller?): CallContext<PS>;
+   caller?
+): CallContext<PS>;
 ```
 
 ## Type Parameters
@@ -36,11 +37,16 @@ caller?): CallContext<PS>;
 
 ### coinPublicKeyOrZswapState
 
-`string` | [`ZswapLocalState`](../interfaces/ZswapLocalState.md) | [`EncodedCoinPublicKey`](../interfaces/EncodedCoinPublicKey.md) | [`EncodedZswapLocalState`](../interfaces/EncodedZswapLocalState.md)
+  \| `string`
+  \| [`ZswapLocalState`](../interfaces/ZswapLocalState.md)
+  \| [`EncodedCoinPublicKey`](../interfaces/EncodedCoinPublicKey.md)
+  \| [`EncodedZswapLocalState`](../interfaces/EncodedZswapLocalState.md)
 
 ### contractState
 
-[`ContractState`](../classes/ContractState.md) | [`StateValue`](../classes/StateValue.md) | [`ChargedState`](../classes/ChargedState.md)
+  \| [`ContractState`](../classes/ContractState.md)
+  \| [`StateValue`](../classes/StateValue.md)
+  \| [`ChargedState`](../classes/ChargedState.md)
 
 ### privateState
 

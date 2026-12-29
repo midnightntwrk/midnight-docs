@@ -1,8 +1,8 @@
-[**@midnight-ntwrk/compact-runtime v0.21.0**](../README.md)
+[**@midnightntwrk/compact-runtime-v1 v0.23.0**](../README.md)
 
 ***
 
-[@midnight-ntwrk/compact-runtime](../globals.md) / secp256k1EcdsaRecover
+[@midnightntwrk/compact-runtime-v1](../globals.md) / secp256k1EcdsaRecover
 
 # Function: secp256k1EcdsaRecover()
 
@@ -10,7 +10,8 @@
 function secp256k1EcdsaRecover(
    msgHash, 
    sig, 
-   recoveryId): Secp256k1Point;
+   recoveryId
+): Secp256k1Point;
 ```
 
 Recover the secp256k1 public key from an ECDSA signature and a message hash.

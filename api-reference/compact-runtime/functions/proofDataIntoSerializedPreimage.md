@@ -1,8 +1,8 @@
-[**@midnight-ntwrk/compact-runtime v0.21.0**](../README.md)
+[**@midnightntwrk/compact-runtime-v1 v0.23.0**](../README.md)
 
 ***
 
-[@midnight-ntwrk/compact-runtime](../globals.md) / proofDataIntoSerializedPreimage
+[@midnightntwrk/compact-runtime-v1](../globals.md) / proofDataIntoSerializedPreimage
 
 # Function: proofDataIntoSerializedPreimage()
 
@@ -12,7 +12,8 @@ function proofDataIntoSerializedPreimage(
    output, 
    public_transcript, 
    private_transcript_outputs, 
-   key_location?): Uint8Array;
+   key_location?
+): Uint8Array;
 ```
 
 Converts input, output, and transcript information into a proof preimage

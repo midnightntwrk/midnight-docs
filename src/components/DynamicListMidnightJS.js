@@ -17,8 +17,32 @@ import { useLocation } from '@docusaurus/router';
 
 const releases = [
   {
-    version: '5.0.3',
+    version: '6.0.0',
     status: 'LATEST',
+    date: '2026-12-03',
+    summary: 'Major release that moves ledger 9 contracts to Compact toolchain 0.37.0 and Compact runtime 0.22.0. Recompile your ledger 9 contracts when you upgrade.',
+    details: [
+      'Accepts ledger 9 artifacts for Compact runtime 0.22 (toolchain 0.37.0) only; artifacts from toolchain 0.36.x are refused (breaking)',
+      'A recompile can change verifier keys; a deployed contract then needs its maintenance authority to replace them',
+      'A call given `privateStateId: undefined` throws `InvalidArgumentError` (breaking)',
+      '`FetchZkConfigProvider` treats a 401 or 403 from the artifact host as an error, not a missing file (breaking)',
+      '`findDeployedContract` takes `circuitIds` and checks only the circuits you name',
+      'The ledger checks each ledger 9 call before proving; a refused call fails with `TxNotWellFormedError`',
+      '`TxFailedError` carries the private state that a failed call or deploy computed',
+      'A pino instance works as `loggerProvider`; the `@midnightntwrk/midnight-js-logger-provider` wrapper is deprecated',
+      'testkit-js no longer logs the wallet seed',
+      'Compact.js 6.1.0 and Platform JS 4.0.0 move to the `@midnightntwrk` scope; ledger-v9 1.0.2 and onchain-runtime-v4 4.0.2 stay',
+      'No Midnight.js export is removed or renamed, but the re-exported Compact.js drops `CompactRuntime.sampleSigningKey`; contracts deployed before the ledger 9 upgrade keep their toolchain 0.31.x artifacts',
+    ],
+    artifacts: [
+      { name: 'GitHub release', url: 'https://github.com/midnightntwrk/midnight-js/releases/tag/v6.0.0' },
+      { name: 'NPM Package', url: 'https://www.npmjs.com/package/@midnightntwrk/midnight-js/v/6.0.0' },
+    ],
+    link: '/relnotes/midnight-js/midnight-js-6-0-0',
+  },
+  {
+    version: '5.0.3',
+    status: 'SUPPORTED',
     date: '2026-11-24',
     summary: 'Patch release for the ledger 9 stack: the proof provider also retries 429 responses, honors Retry-After, and refuses redirects, and a scoped call segment collision is fixed.',
     details: [
@@ -37,7 +61,7 @@ const releases = [
   },
   {
     version: '5.0.2',
-    status: 'SUPPORTED',
+    status: 'UNSUPPORTED',
     date: '2026-11-19',
     summary: 'Maintenance patch with no API or runtime change: the packages move to npm under the @midnightntwrk scope, dependencies refresh, and releases carry test evidence.',
     details: [
@@ -97,7 +121,7 @@ const releases = [
   },
   {
     version: '4.1.1',
-    status: 'SUPPORTED',
+    status: 'UNSUPPORTED',
     date: '2 June 2026',
     summary: 'Breaking error handling changes, security hardening, qanet support',
     details: [
@@ -116,7 +140,7 @@ const releases = [
   },
   {
     version: '4.1.0',
-    status: 'SUPPORTED',
+    status: 'UNSUPPORTED',
     date: '20 May 2026',
     summary: 'Async Web Crypto storage encryption, midnight-js-protocol package, React Native support, security fixes',
     details: [
@@ -134,7 +158,7 @@ const releases = [
   },
   {
     version: '4.0.4',
-    status: 'SUPPORTED',
+    status: 'UNSUPPORTED',
     date: '1 April 2026',
     summary: 'Barrel package, DApp Connector proof provider, per-recipient encryption key resolution',
     details: [
@@ -151,7 +175,7 @@ const releases = [
   },
   {
     version: '4.0.3',
-    status: 'SUPPORTED',
+    status: 'UNSUPPORTED',
     date: '27 March 2026',
     summary: 'New barrel and wallet-proving packages; publish incomplete, superseded by 4.0.4',
     details: [
@@ -170,7 +194,7 @@ const releases = [
   },
   {
     version: '4.0.2',
-    status: 'SUPPORTED',
+    status: 'UNSUPPORTED',
     date: '24 March 2026',
     summary: 'Summary of Release 4.0.2',
     details: [
@@ -187,7 +211,7 @@ const releases = [
   },
   {
     version: '4.0.1',
-    status: 'SUPPORTED',
+    status: 'UNSUPPORTED',
     date: '20 March 2026',
     summary: 'Summary of Release 4.0.1',
     details: [

@@ -1,8 +1,8 @@
-[**@midnight-ntwrk/compact-runtime v0.21.0**](../README.md)
+[**@midnightntwrk/compact-runtime-v1 v0.23.0**](../README.md)
 
 ***
 
-[@midnight-ntwrk/compact-runtime](../globals.md) / QueryContext
+[@midnightntwrk/compact-runtime-v1](../globals.md) / QueryContext
 
 # Class: QueryContext
 
@@ -145,7 +145,8 @@ inserted commitments
 query(
    ops, 
    cost_model, 
-   gas_limit?): QueryResults;
+   gas_limit?
+): QueryResults;
 ```
 
 Runs a sequence of operations in gather mode, returning the results of the

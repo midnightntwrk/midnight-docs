@@ -62,9 +62,10 @@ Request tNIGHT from the [Preprod faucet](https://midnight-tmnight-preprod.nether
 
 Ledger 9 adds these features:
 
-- **Contract-to-contract calls.** A contract can call another contract within a single transaction. This first phase is limited to unshielded data.
-- **Event emission.** Contracts can emit events, and you can observe them through the indexer API. This first phase covers unshielded events only.
-- **New signature and hash support.** ECDSA signature verification in the Compact runtime, native Keccak hashing, and native secp256k1, all available to Compact contracts.
+- **Contract-to-contract calls.** A contract can call another contract within a single transaction. From Compact toolchain 0.34.0 a callee can send and receive shielded coins, and from 0.35.0 it can check which contract called it with `kernel.caller()`.
+- **Event emission.** Contracts can emit shielded and unshielded events of the standard event types with `emit`. You can read them through the indexer's `contractEvents` query, which is in beta.
+- **New signature and hash support.** Compact contracts can verify secp256k1 ECDSA (with Ethereum address derivation) and Jubjub Schnorr signatures. They also get native Keccak-256 and SHA-512 hashing.
+- **Serialization.** `serialize` and `deserialize` turn a Compact value into its canonical bytes and back, for example to pass a value to a circuit that takes bytes, or to rebuild a value from bytes. They take any type except ones that contain contract types, `Opaque` values, or curve points.
 - **ZKIR version 3.** Version 3 of the zero-knowledge intermediate representation, across the proving stack and the Compact toolchain.
 
 For each Compact feature that needs ledger 9 and the toolchain that first includes it, see [Compact features by ledger version](./compact-features-by-ledger).
@@ -130,7 +131,7 @@ Contracts built with 0.31.1 have these limits after the upgrade:
 Compact toolchain 0.36.0 generates only ZKIR version 3. If you recompile a contract that an earlier toolchain built, its circuits get different verifier keys, even when the source hasn't changed. The new artifacts no longer match the deployed contract, so Midnight.js refuses to attach to it with a verifier key mismatch. This is expected, and later releases don't change it.
 
 - **To keep calling a contract deployed before the upgrade**, keep its deployed artifacts and the toolchain version that built them.
-- **To move the contract to Compact toolchain 0.36.1**, have its maintenance authority insert the new verifier keys with a maintenance update, then attach with the recompiled artifacts. A contract deployed without a maintenance authority can't be moved. Deploy it again as a new contract.
+- **To move the contract to new verifier keys**, have its maintenance authority replace the key of each changed circuit: remove the old verifier key, then insert the new one. Midnight.js refuses to insert a key for a circuit that still has one. Nobody can call the circuit between the removal and the insert, so plan the change for a quiet period. The contract keeps its address and state. Then attach with the recompiled artifacts. Do this with Midnight.js 6, which needs artifacts from Compact toolchain 0.37.0. Midnight.js 5 removes keys only at the current operation version, so it can't remove a key that an earlier toolchain built ([compact-js#68](https://github.com/midnightntwrk/compact-js/issues/68)). If the contract has no maintenance authority, or nobody holds its maintenance keys, its verifier keys can't change. Deploy it again as a new contract.
 
 We recommend moving to the current toolchain, because future fixes ship against the current verifier keys.
 

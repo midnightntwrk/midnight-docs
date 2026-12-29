@@ -1,8 +1,8 @@
-[**@midnight-ntwrk/compact-runtime v0.21.0**](../README.md)
+[**@midnightntwrk/compact-runtime-v1 v0.23.0**](../README.md)
 
 ***
 
-[@midnight-ntwrk/compact-runtime](../globals.md) / createWitnessContext
+[@midnightntwrk/compact-runtime-v1](../globals.md) / createWitnessContext
 
 # Function: createWitnessContext()
 
@@ -10,7 +10,8 @@
 function createWitnessContext<L, PS>(
    ledger, 
    privateState, 
-contractAddress): WitnessContext<L, PS>;
+   contractAddress
+): WitnessContext<L, PS>;
 ```
 
 **`Internal`**

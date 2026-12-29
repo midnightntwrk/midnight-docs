@@ -1,8 +1,8 @@
-[**@midnight-ntwrk/compact-runtime v0.21.0**](../README.md)
+[**@midnightntwrk/compact-runtime-v1 v0.23.0**](../README.md)
 
 ***
 
-[@midnight-ntwrk/compact-runtime](../globals.md) / CallProofData
+[@midnightntwrk/compact-runtime-v1](../globals.md) / CallProofData
 
 # Interface: CallProofData
 
@@ -27,7 +27,7 @@ The ID of the circuit that was called.
 ### commCommData?
 
 ```ts
-optional commCommData: CommunicationCommitmentData;
+commCommData?: CommunicationCommitmentData;
 ```
 
 Data included by the parent call only if this was a sub-call

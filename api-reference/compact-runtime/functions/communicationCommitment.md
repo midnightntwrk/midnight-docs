@@ -1,8 +1,8 @@
-[**@midnight-ntwrk/compact-runtime v0.21.0**](../README.md)
+[**@midnightntwrk/compact-runtime-v1 v0.23.0**](../README.md)
 
 ***
 
-[@midnight-ntwrk/compact-runtime](../globals.md) / communicationCommitment
+[@midnightntwrk/compact-runtime-v1](../globals.md) / communicationCommitment
 
 # Function: communicationCommitment()
 
@@ -10,7 +10,8 @@
 function communicationCommitment(
    input, 
    output, 
-   rand): string;
+   rand
+): string;
 ```
 
 Computes the communication commitment corresponding to an input/output pair and randomness.

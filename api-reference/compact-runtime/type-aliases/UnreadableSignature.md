@@ -1,8 +1,8 @@
-[**@midnight-ntwrk/compact-runtime v0.21.0**](../README.md)
+[**@midnightntwrk/compact-runtime-v1 v0.23.0**](../README.md)
 
 ***
 
-[@midnight-ntwrk/compact-runtime](../globals.md) / UnreadableSignature
+[@midnightntwrk/compact-runtime-v1](../globals.md) / UnreadableSignature
 
 # Type Alias: UnreadableSignature
 
@@ -23,7 +23,7 @@ something different from what was asked for; this says something we can't read a
 ### argumentIndex?
 
 ```ts
-readonly optional argumentIndex: number;
+readonly argumentIndex?: number;
 ```
 
 ***

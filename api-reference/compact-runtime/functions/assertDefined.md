@@ -1,8 +1,8 @@
-[**@midnight-ntwrk/compact-runtime v0.21.0**](../README.md)
+[**@midnightntwrk/compact-runtime-v1 v0.23.0**](../README.md)
 
 ***
 
-[@midnight-ntwrk/compact-runtime](../globals.md) / assertDefined
+[@midnightntwrk/compact-runtime-v1](../globals.md) / assertDefined
 
 # Function: assertDefined()
 
@@ -24,7 +24,7 @@ Compiler internal for asserting an object is non-nullable.
 
 ### t
 
-`T` | `undefined`
+`T` \| `undefined`
 
 ### name
 

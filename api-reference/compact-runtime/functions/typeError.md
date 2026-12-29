@@ -1,8 +1,8 @@
-[**@midnight-ntwrk/compact-runtime v0.21.0**](../README.md)
+[**@midnightntwrk/compact-runtime-v1 v0.23.0**](../README.md)
 
 ***
 
-[@midnight-ntwrk/compact-runtime](../globals.md) / typeError
+[@midnightntwrk/compact-runtime-v1](../globals.md) / typeError
 
 # Function: typeError()
 
@@ -12,7 +12,8 @@ function typeError(
    what, 
    where, 
    type, 
-   x): never;
+   x
+): never;
 ```
 
 **`Internal`**

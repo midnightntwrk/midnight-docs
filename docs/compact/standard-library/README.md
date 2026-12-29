@@ -17,7 +17,7 @@ Key parts of the API are:
   - [`UserAddress`](exports.md#useraddress)
 - Coin management data types:
   - [`ShieldedCoinInfo`](exports.md#shieldedcoininfo)
-  - [`QualifiedShieldedCoinInfo`](exports.md#qualifiedshieldedcoininfo)
+  - [`QualifiedShieldedCoinInfo`](exports.md#qualifiedshieldedcoininfo), available only when compiling for ledger 9
   - [`ShieldedSendResult`](exports.md#shieldedsendresult)
 - Common functions:
   - [`some`](exports.md#some)
@@ -65,9 +65,9 @@ Key parts of the API are:
   - [`evolveNonce`](exports.md#evolvenonce)
   - [`receiveShielded`](exports.md#receiveshielded)
   - [`sendShielded`](exports.md#sendshielded)
-  - [`sendImmediateShielded`](exports.md#sendimmediateshielded)
+  - [`sendImmediateShielded`](exports.md#sendimmediateshielded), available only when compiling for ledger 9
   - [`mergeCoin`](exports.md#mergecoin)
-  - [`mergeCoinImmediate`](exports.md#mergecoinimmediate)
+  - [`mergeCoinImmediate`](exports.md#mergecoinimmediate), available only when compiling for ledger 9
   - [`shieldedBurnAddress`](exports.md#shieldedburnaddress)
   - [`mintUnshieldedToken`](exports.md#mintunshieldedtoken)
   - [`sendUnshielded`](exports.md#sendunshielded)
@@ -88,8 +88,15 @@ Key parts of the API are:
   - [`Secp256k1EcdsaSignature`](exports.md#secp256k1ecdsasignature)
   - [`secp256k1EcdsaVerify`](exports.md#secp256k1ecdsaverify)
   - [`secp256k1EthereumAddress`](exports.md#secp256k1ethereumaddress)
+- In-circuit proof verification type and functions, available only when compiling for
+  ledger 10 (`--feature-ledger-10`):
+  - [`Accumulator`](exports.md#accumulator)
+  - [`verifyProof`](exports.md#verifyproof)
+  - [`prepareVerification`](exports.md#prepareverification)
+  - [`accumulate`](exports.md#accumulate)
+  - [`verifyAccumulator`](exports.md#verifyaccumulator)
 - Ledger fields:
-  - [`kernel`](exports.md#kernel) -- see [Ledger data types](../../ledger-adt.mdx)
+  - [`kernel`](exports.md#kernel) -- see [Ledger data types](../reference/ledger-adt.mdx)
     for its operations
 - [Events](exports.md#events) that can be emitted with `emit`:
   - [`ShieldedSpend`](exports.md#shieldedspend),

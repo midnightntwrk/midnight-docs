@@ -1,8 +1,8 @@
-[**@midnight-ntwrk/compact-runtime v0.21.0**](../README.md)
+[**@midnightntwrk/compact-runtime-v1 v0.23.0**](../README.md)
 
 ***
 
-[@midnight-ntwrk/compact-runtime](../globals.md) / convertBigintToBytes
+[@midnightntwrk/compact-runtime-v1](../globals.md) / convertBigintToBytes
 
 # Function: convertBigintToBytes()
 
@@ -10,7 +10,8 @@
 function convertBigintToBytes(
    n, 
    x, 
-   src): Uint8Array;
+   src
+): Uint8Array;
 ```
 
 **`Internal`**

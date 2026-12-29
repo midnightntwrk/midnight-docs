@@ -41,6 +41,30 @@ const releases = [
     link: '/relnotes/midnight-indexer/midnight-indexer-4-4-101',
   },
   {
+    version: '4.4.0',
+    status: 'UNSUPPORTED',
+    note: 'Superseded by 4.4.101. Pins release-candidate dependencies (node 2.1.0-rc.4, ledger 9.1.0.0-rc.5), and lacks the security fixes in 4.4.101, so deploy 4.4.101 instead. Kept as the record of changes from 4.3.800.',
+    date: '10 November 2026',
+    summary: 'Ledger 9 and node 2.x support, indexing across a ledger 8 to 9 hard fork, and beta bridge and contract event APIs. Requires a re-index from genesis when upgrading from 4.3.',
+    details: [
+      'Indexes a ledger 8 to 9 hard fork and translates contract state at the fork block',
+      'Stores contract state as ledger-arena keys; upgrading from any 4.3 release requires a re-index from genesis (breaking)',
+      'Post-fork contract state can be newer than its transaction; decode `state` by `stateAt.protocolVersion`, and subscribe from height 0 for full history (breaking)',
+      'Beta: Cardano-to-Midnight bridge events, public contract events, and contract-to-contract call queries',
+      'Beta `dustGenerations` subscription now takes `blockHash` and `dtimeCutoffHeight` (breaking)',
+      'New required config keys for chain-indexer and indexer-api, and OTLP endpoints need an `http://` scheme',
+      'Fixes fee price drift that halted transactions, and records transactions refused at dispatch as failed',
+    ],
+    artifacts: [
+      { name: 'Chain Indexer Docker image', url: 'https://hub.docker.com/r/midnightntwrk/chain-indexer' },
+      { name: 'Indexer API Docker image', url: 'https://hub.docker.com/r/midnightntwrk/indexer-api' },
+      { name: 'Wallet Indexer Docker image', url: 'https://hub.docker.com/r/midnightntwrk/wallet-indexer' },
+      { name: 'Indexer Standalone Docker image', url: 'https://hub.docker.com/r/midnightntwrk/indexer-standalone' },
+      { name: 'SPO Indexer Docker image', url: 'https://hub.docker.com/r/midnightntwrk/spo-indexer' },
+    ],
+    link: '/relnotes/midnight-indexer/midnight-indexer-4-4-0',
+  },
+  {
     version: '4.3.800',
     status: 'SUPPORTED',
     note: 'Ledger-v8 (4.3.x) line release. Upgrading from 4.3.800-rc.1 or earlier 4.3 releases requires a reindex from genesis and two config changes. Not an upgrade path from any 4.4 release.',
@@ -471,7 +495,8 @@ const sortedVersions = releases
 const versions = ['All', ...sortedVersions];
 
 // Extract unique statuses and keep "All" at the top
-const sortedStatuses = ['All', ...new Set(releases.map(release => release.status))];
+const STATUS_ORDER = ['LATEST', 'SUPPORTED', 'UNSUPPORTED', 'DEPRECATED'];
+const sortedStatuses = ['All', ...STATUS_ORDER.filter(status => releases.some(release => release.status === status))];
 
 // Open on the release marked LATEST. Without one, open on the highest version.
 const latestRelease = releases.find(release => release.status === 'LATEST');

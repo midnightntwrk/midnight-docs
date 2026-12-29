@@ -1,8 +1,8 @@
-[**@midnight-ntwrk/compact-runtime v0.21.0**](../README.md)
+[**@midnightntwrk/compact-runtime-v1 v0.23.0**](../README.md)
 
 ***
 
-[@midnight-ntwrk/compact-runtime](../globals.md) / EncodedQualifiedShieldedCoinInfo
+[@midnightntwrk/compact-runtime-v1](../globals.md) / EncodedQualifiedShieldedCoinInfo
 
 # Interface: EncodedQualifiedShieldedCoinInfo
 
@@ -59,7 +59,7 @@ The coin's randomness, preventing it from colliding with other coins.
 readonly value: bigint;
 ```
 
-The coin's value, in atomic units dependent on the currency. Bounded to be a non-negative 64-bit integer.
+The coin's value, in atomic units dependent on the currency. Bounded to be a non-negative 128-bit integer.
 
 #### Inherited from
 

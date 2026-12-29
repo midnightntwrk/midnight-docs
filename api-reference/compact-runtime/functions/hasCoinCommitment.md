@@ -1,8 +1,8 @@
-[**@midnight-ntwrk/compact-runtime v0.21.0**](../README.md)
+[**@midnightntwrk/compact-runtime-v1 v0.23.0**](../README.md)
 
 ***
 
-[@midnight-ntwrk/compact-runtime](../globals.md) / hasCoinCommitment
+[@midnightntwrk/compact-runtime-v1](../globals.md) / hasCoinCommitment
 
 # Function: hasCoinCommitment()
 
@@ -10,7 +10,8 @@
 function hasCoinCommitment(
    context, 
    coinInfo, 
-   recipient): boolean;
+   recipient
+): boolean;
 ```
 
 Checks whether a coin commitment has already been added to the current query context.

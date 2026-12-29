@@ -1,8 +1,8 @@
-[**@midnight-ntwrk/compact-runtime v0.21.0**](../README.md)
+[**@midnightntwrk/compact-runtime-v1 v0.23.0**](../README.md)
 
 ***
 
-[@midnight-ntwrk/compact-runtime](../globals.md) / createConstructorContext
+[@midnightntwrk/compact-runtime-v1](../globals.md) / createConstructorContext
 
 # Function: createConstructorContext()
 
@@ -28,9 +28,10 @@ The private state to use to execute the contract's constructor.
 
 ### coinPublicKey
 
-The Zswap coin public key of the user executing the contract.
+  \| `string`
+  \| [`EncodedCoinPublicKey`](../interfaces/EncodedCoinPublicKey.md)
 
-`string` | [`EncodedCoinPublicKey`](../interfaces/EncodedCoinPublicKey.md)
+The Zswap coin public key of the user executing the contract.
 
 ## Returns
 

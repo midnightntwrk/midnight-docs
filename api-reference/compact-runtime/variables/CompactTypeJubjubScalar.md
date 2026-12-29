@@ -1,13 +1,13 @@
-[**@midnight-ntwrk/compact-runtime v0.21.0**](../README.md)
+[**@midnightntwrk/compact-runtime-v1 v0.23.0**](../README.md)
 
 ***
 
-[@midnight-ntwrk/compact-runtime](../globals.md) / CompactTypeJubjubScalar
+[@midnightntwrk/compact-runtime-v1](../globals.md) / CompactTypeJubjubScalar
 
 # Variable: CompactTypeJubjubScalar
 
 ```ts
-const CompactTypeJubjubScalar: CompactType<bigint> = CompactTypeField;
+const CompactTypeJubjubScalar: CompactType<bigint>;
 ```
 
-Runtime type of the builtin `JubjubScalar` type
+Runtime type of the builtin `JubjubScalar` type.

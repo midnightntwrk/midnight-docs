@@ -1,8 +1,8 @@
-[**@midnight-ntwrk/compact-runtime v0.21.0**](README.md)
+[**@midnightntwrk/compact-runtime-v1 v0.23.0**](README.md)
 
 ***
 
-# @midnight-ntwrk/compact-runtime v0.21.0
+# @midnightntwrk/compact-runtime-v1 v0.23.0
 
 ## Classes
 
@@ -147,6 +147,7 @@
 - [asVerifierKeyHash](functions/asVerifierKeyHash.md)
 - [bigIntModFr](functions/bigIntModFr.md)
 - [bigIntToValue](functions/bigIntToValue.md)
+- [canonicalContractAddress](functions/canonicalContractAddress.md)
 - [checkRuntimeVersion](functions/checkRuntimeVersion.md)
 - [communicationCommitment](functions/communicationCommitment.md)
 - [communicationCommitmentRandomness](functions/communicationCommitmentRandomness.md)
@@ -173,6 +174,7 @@
 - [decodeUserAddress](functions/decodeUserAddress.md)
 - [decodeZswapLocalState](functions/decodeZswapLocalState.md)
 - [degradeToTransient](functions/degradeToTransient.md)
+- [deserialize](functions/deserialize.md)
 - [dummyContractAddress](functions/dummyContractAddress.md)
 - [dummyUserAddress](functions/dummyUserAddress.md)
 - [ecAdd](functions/ecAdd.md)
@@ -238,6 +240,8 @@
 - [secp256k1ScalarNeg](functions/secp256k1ScalarNeg.md)
 - [secp256k1ScalarSub](functions/secp256k1ScalarSub.md)
 - [secp256k1ToProjective](functions/secp256k1ToProjective.md)
+- [serialize](functions/serialize.md)
+- [serializeRaw](functions/serializeRaw.md)
 - [sha512](functions/sha512.md)
 - [signatureTypesEqual](functions/signatureTypesEqual.md)
 - [signatureVerifyingKey](functions/signatureVerifyingKey.md)

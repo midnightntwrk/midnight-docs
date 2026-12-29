@@ -1,8 +1,8 @@
-[**@midnight-ntwrk/compact-runtime v0.21.0**](../README.md)
+[**@midnightntwrk/compact-runtime-v1 v0.23.0**](../README.md)
 
 ***
 
-[@midnight-ntwrk/compact-runtime](../globals.md) / jubjubSchnorrSign
+[@midnightntwrk/compact-runtime-v1](../globals.md) / jubjubSchnorrSign
 
 # Function: jubjubSchnorrSign()
 
@@ -10,7 +10,8 @@
 function jubjubSchnorrSign<A>(
    rtType, 
    msg, 
-   signingKey): JubjubSchnorrSignature;
+   signingKey
+): JubjubSchnorrSignature;
 ```
 
 Produces a Schnorr signature over the JubJub curve.

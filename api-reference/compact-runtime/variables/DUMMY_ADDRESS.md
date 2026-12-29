@@ -1,10 +1,10 @@
-[**@midnight-ntwrk/compact-runtime v0.21.0**](../README.md)
+[**@midnightntwrk/compact-runtime-v1 v0.23.0**](../README.md)
 
 ***
 
-[@midnight-ntwrk/compact-runtime](../globals.md) / DUMMY\_ADDRESS
+[@midnightntwrk/compact-runtime-v1](../globals.md) / DUMMY\_ADDRESS
 
-# Variable: ~~DUMMY\_ADDRESS~~
+# ~~Variable: DUMMY\_ADDRESS~~
 
 ```ts
 const DUMMY_ADDRESS: string;

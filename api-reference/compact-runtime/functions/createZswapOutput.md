@@ -1,8 +1,8 @@
-[**@midnight-ntwrk/compact-runtime v0.21.0**](../README.md)
+[**@midnightntwrk/compact-runtime-v1 v0.23.0**](../README.md)
 
 ***
 
-[@midnight-ntwrk/compact-runtime](../globals.md) / createZswapOutput
+[@midnightntwrk/compact-runtime-v1](../globals.md) / createZswapOutput
 
 # Function: createZswapOutput()
 
@@ -10,7 +10,8 @@
 function createZswapOutput(
    circuitContext, 
    coinInfo, 
-   recipient): [];
+   recipient
+): [];
 ```
 
 Adds a coin to the list of outputs produced by the circuit.
