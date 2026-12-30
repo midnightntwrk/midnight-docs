@@ -128,6 +128,7 @@ Rewrite each contract from its data map, not line by line. The following table m
 | State variables | `ledger` fields: a Compact type, `Counter`, `Set`, `Map`, `List`, `MerkleTree`, or `HistoricMerkleTree` | Every ledger field is public, on-chain state. |
 | `public`, `internal`, and `private` visibility | `export ledger` makes a field readable from TypeScript through the generated `ledger()` function | A field without `export` is still public on-chain. `private` is a reserved word in Compact with no current use. Keep private data in private state. |
 | `immutable` | `sealed ledger` | Only the constructor, or a circuit that it calls, can set a sealed field. |
+| Upgradeable proxies | The contract maintenance authority, which can remove and insert circuit verifier keys | `deployContract` installs one by default and keeps its key in your private state provider, so a `sealed` field doesn't make the contract immutable. See [Contract updatability](./deploy-and-operate#contract-updatability-and-the-maintenance-authority). |
 | `constructor` | `constructor(...) { ... }` | A contract has at most one. |
 | `external` and `public` functions | `export circuit name(...): ReturnType { ... }` | Exported circuits are the contract's entry points. Every circuit declares its return type, and circuits can't be recursive. |
 | `view` functions | The generated `ledger()` function in TypeScript | Reading public state needs no transaction and no circuit. |
@@ -138,6 +139,9 @@ Rewrite each contract from its data map, not line by line. The following table m
 | `mapping(K => V)` | `Map<K, V>`, or `Set<T>` for membership | Keys and values are public. Store hashes or commitments for anything sensitive. |
 | `for` and `while` loops | `for (const i of 0..10)` or `for (const x of v)`, plus `map` and `fold` | Loop bounds are fixed at compile time. Compact has no `while` loop. |
 | `uint256` | `Uint<n>`, `Uint<0..m>`, or `Field` | The widest `Uint<n>` is `Uint<248>`. OpenZeppelin's Compact token modules use `Uint<128>` for amounts. |
+| `msg.value` and `payable` | `receiveUnshielded` or `receiveShielded` in the circuit | The caller's transaction supplies the tokens. See [Receive tokens in a contract](../tokens/overview#receive-tokens-in-a-contract). |
+| `block.timestamp` | `blockTimeLt`, `blockTimeGte`, and the other block time comparisons | A circuit can compare the block time with a value, but can't read the time itself. |
+| `address(this)` | `kernel.self()` | Returns the contract's own `ContractAddress`. |
 
 ### Example: port a members-only check-in
 
@@ -175,7 +179,7 @@ contract MemberCheckIn {
 }
 ```
 
-The Compact port keeps the same rules. Identities come from secret keys on the users' devices, and the ledger stores only hashes of them.
+The Compact port keeps the same rules, except that the owner can change. Identities come from secret keys on the users' devices, and the ledger stores only hashes of them.
 
 1. Install [Node.js](https://nodejs.org/) 22 or later and [Docker Desktop](https://www.docker.com/products/docker-desktop/), or another Docker engine with Compose v2. Then create a project with [mnkit](https://www.npmjs.com/package/mnkit). The `--witnesses` flag adds a file for your private-state code:
 
@@ -195,7 +199,7 @@ The Compact port keeps the same rules. Identities come from secret keys on the u
    import CompactStandardLibrary;
 
    // Public state: every ledger field is stored on-chain.
-   export sealed ledger owner: Bytes<32>;
+   export ledger owner: Bytes<32>;
    export ledger members: Set<Bytes<32>>;
    export ledger checkIns: Counter;
 
@@ -208,20 +212,24 @@ The Compact port keeps the same rules. Identities come from secret keys on the u
      return persistentHash<Vector<2, Bytes<32>>>([purpose, sk]);
    }
 
-   // Exported as a pure circuit, so a member's DApp can compute the same
-   // member ID off-chain with pureCircuits.memberId().
+   // Exported as pure circuits, so a DApp can compute the same IDs off-chain
+   // with pureCircuits.memberId() and pureCircuits.ownerId().
    export pure circuit memberId(sk: Bytes<32>): Bytes<32> {
      return deriveId(pad(32, "member-check-in:member:"), sk);
    }
 
+   export pure circuit ownerId(sk: Bytes<32>): Bytes<32> {
+     return deriveId(pad(32, "member-check-in:owner:"), sk);
+   }
+
    constructor() {
      // Replaces owner = msg.sender: the ledger stores a hash, not an address.
-     owner = disclose(deriveId(pad(32, "member-check-in:owner:"), secretKey()));
+     owner = disclose(ownerId(secretKey()));
    }
 
    // Replaces the onlyOwner modifier.
    circuit assertOwner(): [] {
-     assert(deriveId(pad(32, "member-check-in:owner:"), secretKey()) == owner, "Not the owner");
+     assert(ownerId(secretKey()) == owner, "Not the owner");
    }
 
    export circuit addMember(id: Bytes<32>): [] {
@@ -234,6 +242,12 @@ The Compact port keeps the same rules. Identities come from secret keys on the u
      // The member ID becomes public through the lookup. The secret key does not.
      assert(members.member(disclose(id)), "Not a member");
      checkIns.increment(1);
+   }
+
+   // Moves ownership to a new key. The new owner shares only their owner ID.
+   export circuit rotateOwner(newOwner: Bytes<32>): [] {
+     assertOwner();
+     owner = disclose(newOwner);
    }
    ```
 
@@ -248,17 +262,19 @@ The Compact port keeps the same rules. Identities come from secret keys on the u
 
    ```text
    • compact compile +0.37.0 contract/member-check-in.compact contract/managed/member-check-in
-   Compiling 2 circuits:
+   Compiling 3 circuits:
      circuit "addMember" (k=13, rows=3958)
      circuit "checkIn" (k=13, rows=3864)
-   Overall progress [====================] 2/2
+     circuit "rotateOwner" (k=13, rows=3956)
+   Overall progress [====================] 3/3
    ```
 
-   The pure circuit `memberId` compiles to JavaScript only. The TypeScript bindings go to `contract/managed/member-check-in/contract`.
+   The pure circuits `memberId` and `ownerId` compile to JavaScript only. The TypeScript bindings go to `contract/managed/member-check-in/contract`.
 
 What changed in the port:
 
-- `owner` holds a hash of the deployer's secret key instead of a wallet address, and `sealed` replaces `immutable`.
+- `owner` holds a hash of the deployer's secret key instead of a wallet address. It isn't `sealed`, the counterpart of `immutable`, so `rotateOwner` can move ownership to a new key.
+- The owner's key is 32 random bytes in local private state, not a key that a wallet's recovery phrase can restore. Back it up. `rotateOwner` needs the current key, so if the owner loses it, nobody can add members again. See [Rotating an owner key](./security-best-practices#rotating-an-owner-key).
 - `assertOwner()` replaces the `onlyOwner` modifier. The caller proves ownership by knowing the secret key behind the stored hash.
 - `members` stores member IDs instead of addresses. Each member's DApp computes the member ID locally with `pureCircuits.memberId(secretKey)`, which needs no transaction and no proof. The member then gives the ID to the owner, for example in a membership request.
 - The `CheckedIn` event is gone. The public `checkIns` counter carries the total, and your DApp reads it through the generated `ledger()` function.
@@ -269,6 +285,7 @@ What changed in the port:
 - After deployment: the owner ID, which is a hash.
 - After `addMember`: that the owner added a member, and the new member ID.
 - After `checkIn`: which member ID checked in, and the new total.
+- After `rotateOwner`: that the owner changed, and the new owner ID.
 
 The contract's public state never holds a secret key, or a wallet address for the owner or a member.
 
@@ -324,7 +341,7 @@ Always generate a secret key with a cryptographically secure source, such as `cr
 In `checkIn`, change `members.member(disclose(id))` to `members.member(id)`, then run `npm run compile:fast`, which skips the keys. The compiler rejects the program and names the path from the witness to the ledger:
 
 ```text
-Exception: member-check-in.compact line 43 char 17:
+Exception: member-check-in.compact line 47 char 17:
   potential witness-value disclosure must be declared but is not:
     witness value potentially disclosed:
       the return value of witness secretKey at line 11 char 1
@@ -348,8 +365,8 @@ Treat every witness result as untrusted input. Any DApp can supply its own witne
 In this port, every check-in by the same member discloses the same member ID, so check-ins are linkable. To make them unlinkable:
 
 - Store member commitments in a `MerkleTree` or `HistoricMerkleTree`. The compiler still asks for `disclose()` on the inserted value, but the insert doesn't put that value on-chain.
-- Prove membership with a Merkle path that a witness supplies, so the proof doesn't show which entry it used.
-- Record a nullifier for each check-in, so that nobody can repeat one.
+- Prove membership with a Merkle path that a witness supplies, so the proof doesn't show which entry it used. Assert that the path's leaf is the caller's own commitment, or anyone who can compute a member's path can use it.
+- Record a nullifier for each check-in, derived from the secret key and the event, so that nobody can check in twice to the same event.
 
 [Private data](../concepts/how-midnight-works/keeping-data-private#the-commitmentnullifier-pattern) explains this pattern, and [Restricting a circuit to a group](./security-best-practices#restricting-a-circuit-to-a-group) walks through it with a test. For a new contract with commitments, salts, and a reveal step, see [How to build a private smart contract](./build-a-private-smart-contract).
 
@@ -397,7 +414,7 @@ For the complete browser flow, with code, follow [Deploying and calling a contra
 
 Test the ported contract in memory first, then on a local devnet, then on Preprod, a public Midnight test network. These steps continue in the `member-check-in` project from [Step 3](#step-3-rewrite-your-contracts-in-compact), with the witness from [Step 4](#step-4-move-sensitive-logic-into-witnesses).
 
-1. Write the in-memory tests. In `src/test/member-check-in.sim.test.ts`, add `pureCircuits` to the import of `Contract` and `ledger`. Then replace the three `it.todo` lines with:
+1. Write the in-memory tests. In `src/test/member-check-in.sim.test.ts`, add `pureCircuits` to the import of `Contract` and `ledger`. Then replace the five `it.todo` lines, and the comment between them, with:
 
    ```typescript title="src/test/member-check-in.sim.test.ts"
      it('lets a member check in after the owner adds them', async () => {
@@ -424,6 +441,19 @@ Test the ported contract in memory first, then on a local devnet, then on Prepro
        sim.privateState = stranger;
        await expectRejects(() => sim.call('addMember', pureCircuits.memberId(stranger.secretKey)), 'Not the owner');
      });
+
+     it('moves ownership to a new key', async () => {
+       const sim = await deploy();
+       const newOwner = createMemberCheckInPrivateState();
+       const id = pureCircuits.memberId(newOwner.secretKey);
+       await sim.call('rotateOwner', pureCircuits.ownerId(newOwner.secretKey));
+
+       // The old key no longer works, and the new one does.
+       await expectRejects(() => sim.call('addMember', id), 'Not the owner');
+       sim.privateState = newOwner;
+       await sim.call('addMember', id);
+       expect(sim.ledger().members.member(id)).toEqual(true);
+     });
    ```
 
    `sim.call` runs one transaction with the private state in `sim.privateState`. Changing that state is the test's version of switching to another account in Solidity tests.
@@ -434,7 +464,7 @@ Test the ported contract in memory first, then on a local devnet, then on Prepro
    npm run typecheck && npm run test:sim
    ```
 
-3. Write the devnet tests. In `src/test/member-check-in.test.ts`, add `pureCircuits` to the import that already lists `ledger`. Then replace the two `it.todo` lines with:
+3. Write the devnet tests. In `src/test/member-check-in.test.ts`, add `pureCircuits` to the import that already lists `ledger`. Then replace the three `it.todo` lines with:
 
    ```typescript title="src/test/member-check-in.test.ts"
      // A second user, with their own secret key.
@@ -466,7 +496,7 @@ Test the ported contract in memory first, then on a local devnet, then on Prepro
 
    The generated test above them deploys the contract as the owner. The second test stores the member's private state under its own ID, so `checkIn` runs with the member's secret key.
 
-4. Run the devnet tests:
+4. If you already run a proof server on port 6300, for example for Lace, stop it. The devnet starts its own on the same port, and `validate` fails with `port is already allocated` if the port is taken. `npx mnkit doctor` only warns about it. Then run the devnet tests:
 
    ```bash
    npm run validate
@@ -476,18 +506,20 @@ Test the ported contract in memory first, then on a local devnet, then on Prepro
 
 5. Deploy to Preprod. Fund a wallet with tNIGHT from the faucet and register it for DUST generation, as [Funding a wallet](./acquire-tokens) shows. Then follow [Step 6 of the private smart contract guide](./build-a-private-smart-contract#step-6-deploy-to-preprod), which uses the same project layout and commands.
 
+mnkit projects deploy to a local network, Preview, and Preprod, but not to Mainnet. To go live, follow [Preparing a DApp for mainnet](./networks-and-environments#preparing-a-dapp-for-mainnet).
+
 ### Verification
 
 The `validate` run ends with all three tests passing:
 
 ```text
-[10:43:49.326] INFO (51316): Providers initialized on 'local'. Ready to test!
-[10:44:08.463] INFO (51316): Contract deployed at: 629c15263ad56c0be863c3d37d08d7b9dcc63f5f2c3d4cda74247dd0c98a934d
- ✓ src/test/member-check-in.test.ts (3 tests) 61421ms
+[08:38:18.164] INFO (95417): Providers initialized on 'local'. Ready to test!
+[08:38:39.057] INFO (95417): Contract deployed at: b44e21f356fe42243841cb71c4bedd61baee684dae708c54fb79f634f311d2e8
+ ✓ src/test/member-check-in.test.ts (3 tests) 57320ms
    ✓ Member Check In Contract (local) (3)
-     ✓ deploys the contract 19137ms
-     ✓ adds a member by ID 18686ms
-     ✓ counts a check-in from the member 22696ms
+     ✓ deploys the contract 20893ms
+     ✓ adds a member by ID 17263ms
+     ✓ counts a check-in from the member 18734ms
 
  Test Files  1 passed (1)
       Tests  3 passed (3)
@@ -495,7 +527,7 @@ The `validate` run ends with all three tests passing:
 ✔ validate passed
 ```
 
-Your contract address and timings differ. In this run, each transaction took between 18 and 23 seconds from the call to confirmation on a local devnet, so show progress in your user interface while the user waits.
+Your contract address and timings differ. In this run, each transaction took between 17 and 21 seconds from the call to confirmation on a local devnet, so show progress in your user interface while the user waits.
 
 {/* _mod-docs-content-type: REFERENCE */}
 ## Common migration mistakes
