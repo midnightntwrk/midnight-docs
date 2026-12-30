@@ -1590,6 +1590,7 @@ The following *ledger-state types* are supported.
 - *T*, for any regular Compact type *T*
 - `Counter`
 - `Set<`*T*`>`, for any Compact type *T*
+- `NumberedSet<`*T*`>`, for any Compact type *T*
 - `Map<`*K*, *T*`>`, for any Compact types *K* and *T*
 - `Map<`*K*, *V*`>`, for any Compact type *K* and ledger-state type *V* (see the following section)
 - `List<`*T*`>`, for any Compact type *T*
@@ -1653,6 +1654,12 @@ export circuit getF(): Uint<64> {
   return F;
 }
 ```
+
+The same abbreviations apply to a field of type `NumberedSet<`*T*`>`, where they
+operate on the embedded counter: a reference to the field name reads the
+counter, and *F* `+=` *e* and *F* `-=` *e* increment and decrement it.
+In particular, *F* `+=` *e* does not insert *e* into the set; use `insert` to
+add an element.
 
 The selection of an appropriate ledger-state type can reduce a transaction's
 dependency on the exact contents of the ledger state and thus reduce the chance
@@ -1751,12 +1758,12 @@ Notes:
     fld.lookup(b); // ERROR: incomplete chain of indirects
   }
   ```
-- When the last operation is a write of a base type, increment of a Counter type,
-  or decrement of a Counter type, one can replace the `write`, `increment`, or
+- When the last operation is a write of a base type, or an increment or
+  decrement of a Counter or NumberedSet type, one can replace the `write`, `increment`, or
   `decrement` operation with the `=`, `+=`, or `-=` assignment syntax, as
   illustrated by `incrementNestedCounter1` and `incrementNestedCounter2`,
   which have the same behavior.
-- When the last operation is a read of a Counter or base type one can omit the
+- When the last operation is a read of a Counter, NumberedSet, or base type one can omit the
   explicit `read()` indirect, as illustrated by
   `readNestedCounter1` and `readNestedCounter2`, which have the
   same behavior.
@@ -2488,10 +2495,14 @@ has static type *T* and evaluates to the default value of that type as follows:
 - Curve point types (`JubjubPoint`, `Secp256k1Point`): the additive identity point.
 - `Counter`: a Counter initialized to `0`
 - `Set<`*T*`>`: an empty Set
+- `NumberedSet<`*T*`>`: an empty NumberedSet whose counter is initialized to `0`
 - `Map<`*K*`, `*T*`>`: an empty Map
 - `List<`*T*`>`: an empty List
 - `MerkleTree<`*n*`, `*T*`>`: an empty Merkle tree
 - `HistoricMerkleTree<`*n*`, `*T*`>`: an empty historic Merkle tree
+
+The `Accumulator` type of ledger 10's standard library has no default value, so
+`default<Accumulator>` is a static error.
 
 Compact provides no constructor for the foreign curve point types,
 so `default<`*T*`>` is the only way to create one in circuit.
@@ -2555,6 +2566,7 @@ to be related.
 That is, the type of *e<sub>1</sub>* must be a subtype of the type of *e<sub>2</sub>*,
 or the type of *e<sub>2</sub>* must be a subtype of the type of *e<sub>1</sub>*.
 Otherwise, it is a static error.
+Neither operand of equals or not equals may be an `Accumulator`; that too is a static error.
 
 Less than, greater than, less than or equals, and greater than or equals require
 the types of *e<sub>1</sub>* and *e<sub>2</sub>* to be unsigned integer types.
@@ -3526,15 +3538,18 @@ byte encoding, and emitting a structured `VersionedLogItem` with three fields:
 - `eventType`, identifying the declared event type by its tag, and
 - `data`, containing the byte encoding.
 
-The canonical byte encoding of an event is created via the equivalent of
-`serialize<`*T*`, `*n*`>`.
+The canonical byte encoding of an event is the raw serialized representation.
+This is what `serialize<`*T*`, `*N*`>` produces when *N* is the serialized size of *T*,
+without the two leading version bytes.
+
 A generic `serialize` circuit is defined in the Compact standard library
 along with a `deserialize` counterpart.
 
-While events are serialized implictly via `emit`, they must be deserialized
-explicitly via a call to `deserialize`.
-For example, in the code below, the circuit `deserializeShieldedSpend` can be
-used to decode events emitted by `spend`.
+Events are serialized implicitly by `emit`.
+An event's payload can be decoded in Compact with `deserialize`,
+by prepending the version bytes of the event's type (`[0x0, 0x0]` for serialization format 0.0).
+For example, in the code below,
+the circuit `deserializeShieldedSpend` can be used to decode event payloads emitted by `spend`.
 
 ```compact
 import CompactStandardLibrary;
@@ -3543,7 +3558,7 @@ export circuit spend(n: Bytes<32>): [] {
 }
 
 export circuit deserializeShieldedSpend(x: Bytes<32>): ShieldedSpend {
-  return deserialize<ShieldedSpend, 32>(x);
+  return deserialize<ShieldedSpend, 34>(Bytes [0x0, 0x0, ...x]);
 }
 ```
 
@@ -3747,8 +3762,10 @@ of their declared types.
 Wherever the type parameter `PS` appears, the TypeScript use site should
 supply the type of the contract's private state.
 
-References to `runtime` refer to the `@midnight-ntwrk/compact-runtime` library, which
+References to `runtime` refer to the `@midnightntwrk/compact-runtime-v1` library, which
 all contracts depend upon and which implements key built-in behaviors.
+A contract compiled with `--feature-ledger-10` depends instead upon
+`@midnightntwrk/compact-runtime-v2`, which has the same API.
 The `runtime` types mentioned here are described
 in [Compact runtime API](/api-reference/compact-runtime).
 
