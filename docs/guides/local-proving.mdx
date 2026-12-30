@@ -379,11 +379,37 @@ What these runs showed:
 
 - **Time and memory grow together.** Going from `k` 16 to `k` 18 took about four times as long and about four times as much memory.
 - **The first proof is slower.** The first proof of a circuit took up to about twice as long as the ones after it. For a `k` above 15, part of that is the download of the public parameters for that `k`.
-- **Each busy worker needs its own memory.** With `k` 16 proofs running side by side, peak memory was 2.5 GiB with two workers and 4.7 GiB with four. Plan for the peak memory of your largest circuit times the number of workers.
+- **Each busy worker needs its own memory.** With `k` 16 proofs running side by side, peak memory was 2.5 GiB with two workers and 4.7 GiB with four. Plan for the peak memory of your largest circuit times the number of workers, and leave room for the growth described next.
+- **Memory keeps growing after the first proof.** In a later run with Compact 0.37.0 and Midnight.js 6.0.0, the `k` 13 circuit peaked at 185 MiB for the first proof in a new container. After 60 proofs, one at a time, the peak was 571 MiB and still rising. No longer run was measured, so these numbers don't show where the growth stops. If your server runs for days, monitor its memory.
 - **More workers added little speed.** A single proof already used several cores for part of its run. Two `k` 16 proofs took 9.2 s with one worker and 7.6 s with two. Four took 14.7 s with four workers.
 - **The prover key travels with every request.** Midnight.js sends the circuit's prover key to the proof server with each proof, so a large circuit also means a large request.
 
-Times on other machines differ, so time your own circuits before you size a shared server.
+All of these runs used `arm64`, and no `x86_64` machine was measured. Times on other machines differ, so time your own circuits before you size a shared server.
+
+### Proving time for DUST and shielded spends
+
+The wallet proves the built-in circuits when it pays a fee or moves shielded tokens. These numbers come from the same laptop and proof server version, with wallet SDK 2.0.1 on a local network that ran node 2.1.300 and indexer 4.4.200.
+
+Proving time is the median of the proofs after the first one, sent one at a time from real transfers. That is 23 proofs for the DUST spend and five for each shielded circuit. First-proof memory is the peak for one proof in a new container, and it was the same in three containers to within 2 MiB. Highest memory is the largest peak in any run, with up to 60 proofs in one container. Each container proved only one of these circuits, and most of the growth came in the first 10 proofs.
+
+Peaks differ between containers, even for the same proof. After six DUST spends, four new containers peaked between 139 MiB and 269 MiB. Another reached 310 MiB after 10 and 322 MiB after 60. In a separate test, a container stayed at 114 MiB after 53. The 1.2 GiB for a shielded spend came after only six proofs. Read the last column as the highest peak we saw, not as a fixed cost of the circuit.
+
+| Circuit | `k` | Proving time | First-proof memory | Highest memory |
+| :---- | :---- | :---- | :---- | :---- |
+| DUST spend | 13 | 0.36 s | 101 MiB | 322 MiB |
+| Shielded spend | 15 | 1.5 s | 536 MiB | 1.2 GiB |
+| Shielded output | 14 | 0.87 s | 271 MiB | 651 MiB |
+
+One transaction usually needs several of these proofs:
+
+- **A NIGHT transfer** needs only DUST spend proofs, for the fee. The test wallet spent one or two DUST coins on each fee, and each coin needs its own proof.
+- **A shielded transfer** also needs a proof for each shielded coin it spends and each one it creates. A transfer that returns change creates two coins.
+
+With the default two workers, `finalizeRecipe` took 2.4 s for a shielded transfer with two DUST spends, one shielded spend, and one shielded output.
+
+### Memory for a local network
+
+During these transfers, the three containers of the local network in [midnight-examples](https://github.com/midnightntwrk/midnight-examples) peaked at 532 MiB for the node, 354 MiB for the indexer, and 791 MiB for the proof server. Together that is about 1.6 GiB. The chain was less than an hour old, and no circuit was larger than `k` 15. The proof server can reach 1.2 GiB on shielded spends, as the table above shows, so allow about 2.1 GiB for a network that stays up. Add the memory from the tables above if your contract has larger circuits.
 
 ### Disk and downloads
 
