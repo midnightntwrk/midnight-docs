@@ -19,7 +19,7 @@ This guide provides step-by-step instructions for setting up Cardano-db-sync for
 Before setting up Cardano-db-sync, ensure you have the following:
 
 * [Cardano node set up](./cardano-node) with a running node.
-* Sufficient resources (CPU, memory, and storage).
+* Sufficient resources. To run Cardano-db-sync and a Cardano node on one Mainnet machine, Cardano-db-sync 13.7.1.0 [asks for](https://github.com/IntersectMBO/cardano-db-sync/blob/13.7.1.0/Readme.md#system-requirements) at least 64 GB of RAM, 4 CPU cores, 60,000 IOPS, and 700 GB of disk, preferably SSD.
 
 ## Create PostgreSQL database
 
@@ -294,6 +294,8 @@ cardano-db-sync \
 Cardano-db-sync might delay for 5-20 minutes while it initializes. This is normal and expected.
 :::
 
+The first sync from scratch takes hours on Preview, up to a day on Preprod, and about two days on Mainnet. These are the [Partner Chains estimates](https://github.com/midnightntwrk/midnight-node/blob/node-2.1.300/partner-chains/docs/intro.md#running-db-sync), and your hardware and network change them.
+
 Check the latest block height of the `cardano-db-sync`:
 
 ```bash
@@ -320,7 +322,7 @@ sync_percent
 (1 row)
 ```
 
-This means that the Cardano-db-sync is 45% synced. You need to wait for the sync percentage to reach at least 99% before running Cardano-db-sync.
+This means that the Cardano-db-sync is 45% synced. You need to wait for the sync percentage to reach at least 99% before you start your Midnight node.
 
 :::info
 Get more interesting SQL queries from the Cardano-db-sync repository: [https://github.com/IntersectMBO/cardano-db-sync/blob/master/doc/interesting-queries.md](https://github.com/IntersectMBO/cardano-db-sync/blob/master/doc/interesting-queries.md)
@@ -390,6 +392,30 @@ View live logs:
 # Follow Cardano-db-sync logs
 journalctl -u cardano-db-sync -f
 ```
+
+## First node start on Mainnet
+
+The first time a Midnight node connects to your Cardano-db-sync database, it creates indexes that it needs. One of them, a hash index on the `address` column of the `tx_out` table, is slow to build. On a full Mainnet database it can take [12 hours](https://github.com/ODATANO/NIGHTSYNC/blob/737bfa5c87f54a20ceafd75ac4f9b8edfa2d1e91/README.md), as one community operator reports, and longer on slower hardware. The node logs this line and then waits:
+
+```text
+Executing 'CREATE INDEX IF NOT EXISTS idx_tx_out_address ON tx_out USING hash (address)', this might take a long time
+```
+
+Let the index finish:
+
+* If you stop the node, PostgreSQL can keep building the index in the background. If PostgreSQL itself stops, or you cancel the build in PostgreSQL, PostgreSQL drops the unfinished index and the next node start begins it again.
+* While the index builds, Cardano-db-sync can't write new transaction outputs, so it falls behind. It catches up when the index is done.
+* Don't replace it with a B-tree index. Mainnet has [17 addresses that are too long for one](https://github.com/IntersectMBO/cardano-db-sync/issues/1157), so PostgreSQL can't build it.
+
+To see the progress, run this query. PostgreSQL first scans the table (`blocks_done`), then fills the index (`tuples_done`):
+
+```bash
+psql -h /var/run/postgresql -U midnight -d cexplorer -c "
+SELECT phase, blocks_done, blocks_total, tuples_done, tuples_total
+FROM pg_stat_progress_create_index;"
+```
+
+The query returns no rows when no index is being built. Later starts find the index and skip this step.
 
 ## Next steps
 
