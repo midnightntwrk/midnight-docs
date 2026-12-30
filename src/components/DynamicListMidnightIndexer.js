@@ -17,9 +17,33 @@ import { useLocation } from '@docusaurus/router';
 
 const releases = [
   {
-    version: '4.4.101',
+    version: '4.4.200',
     status: 'LATEST',
-    note: 'Mainnet, Preview, and Preprod, for the ledger 9 network upgrade, the Preview relaunch, and the Preprod upgrade.',
+    note: 'Mainnet, Preview, and Preprod. Needed for node 2.1.300. No re-index from 4.4.101, but a one-time backfill runs on first start.',
+    date: '15 December 2026',
+    summary: 'Node 2.1.300 support, two security fixes, and lower chain-indexer memory use. Upgrading from 4.4.101 needs no re-index.',
+    details: [
+      'Supports node 2.1.300 and its runtime; indexer 4.4.101 does not',
+      'Fixed a deeply nested GraphQL document that could terminate indexer-api (GHSA-vrgp-256g-vfv9)',
+      'Fixed a recreated unshielded UTXO identifier that could stop chain-indexer (GHSA-v4w8-8x89-q4wh)',
+      'Checks the whole ledger state against the node\'s StateKey on every block, so the node no longer has to load historical ledger states',
+      'Cuts chain-indexer memory growth and speeds up sync and garbage collection on long chains',
+      'A one-time backfill on first start pins the stored contract state history; plan a maintenance window',
+      'GraphQL schema unchanged since 4.4.101. Pairs with node 2.1.300 and ledger 9.1.0.2',
+    ],
+    artifacts: [
+      { name: 'Chain Indexer Docker image', url: 'https://hub.docker.com/r/midnightntwrk/chain-indexer' },
+      { name: 'Indexer API Docker image', url: 'https://hub.docker.com/r/midnightntwrk/indexer-api' },
+      { name: 'Wallet Indexer Docker image', url: 'https://hub.docker.com/r/midnightntwrk/wallet-indexer' },
+      { name: 'Indexer Standalone Docker image', url: 'https://hub.docker.com/r/midnightntwrk/indexer-standalone' },
+      { name: 'SPO Indexer Docker image', url: 'https://hub.docker.com/r/midnightntwrk/spo-indexer' },
+    ],
+    link: '/relnotes/midnight-indexer/midnight-indexer-4-4-200',
+  },
+  {
+    version: '4.4.101',
+    status: 'UNSUPPORTED',
+    note: 'Superseded by 4.4.200. Doesn\'t support node 2.1.300 and lacks the fixes for GHSA-vrgp-256g-vfv9 and GHSA-v4w8-8x89-q4wh. Upgrading to 4.4.200 needs no re-index.',
     date: '6 November 2026',
     summary: 'Indexer line for the ledger 9 network upgrade on Mainnet. Requires a full re-index from genesis.',
     details: [
@@ -43,7 +67,7 @@ const releases = [
   {
     version: '4.4.0',
     status: 'UNSUPPORTED',
-    note: 'Superseded by 4.4.101. Pins release-candidate dependencies (node 2.1.0-rc.4, ledger 9.1.0.0-rc.5), and lacks the security fixes in 4.4.101, so deploy 4.4.101 instead. Kept as the record of changes from 4.3.800.',
+    note: 'Superseded by 4.4.101. Pins release-candidate dependencies (node 2.1.0-rc.4, ledger 9.1.0.0-rc.5), and lacks the security fixes in 4.4.101, so deploy 4.4.200 instead. Kept as the record of changes from 4.3.800.',
     date: '10 November 2026',
     summary: 'Ledger 9 and node 2.x support, indexing across a ledger 8 to 9 hard fork, and beta bridge and contract event APIs. Requires a re-index from genesis when upgrading from 4.3.',
     details: [
