@@ -17,8 +17,82 @@ import { useLocation } from '@docusaurus/router';
 
 const releases = [
   {
-    version: '3.0.2',
+    version: '6.1.0',
     status: 'LATEST',
+    date: '2026-12-03',
+    summary: 'Moves to the final Platform JS 4.0.0. Midnight.js 6.0.0 uses this release.',
+    details: [
+      'Depends on `@midnightntwrk/platform-js` 4.0.0 instead of the release candidate in 6.0.0.',
+      'No other change in Compact.js; ledger 9 contracts stay on Compact toolchain 0.37.0 and Compact runtime 0.22.0.',
+      'Platform JS 4.0.0 moves to the `@midnightntwrk` scope, publishes as ESM only, and changes the keys of its `Configuration` services.',
+      'Move every package in your project to Platform JS 4.0.0 together.',
+      'From 3.0.2, also read the breaking changes in 4.0.0, 5.0.0, and 6.0.0.',
+    ],
+    artifacts: [
+      { name: 'NPM Package', url: 'https://www.npmjs.com/package/@midnightntwrk/compact-js/v/6.1.0' },
+      { name: 'GitHub release', url: 'https://github.com/midnightntwrk/compact-js/releases/tag/@midnightntwrk/compact-js@6.1.0' },
+    ],
+    link: '/relnotes/compact-js/compact-js-6-1-0',
+  },
+  {
+    version: '6.0.0',
+    status: 'UNSUPPORTED',
+    date: '2026-12-02',
+    summary: 'Moves ledger 9 contracts to Compact toolchain 0.37.0 and Compact runtime 0.22.0, and fixes verifier key removal. Use 6.1.0.',
+    details: [
+      'Ledger 9 contracts need a recompile with Compact toolchain 0.37.0 (breaking).',
+      'A recompile can change verifier keys; a deployed contract then needs its keys replaced.',
+      'Contract addresses in call results, events, and `gasCosts` are lowercase (breaking).',
+      '`removeContractOperation` removes the key at the version where the contract holds it, which fixes the failure in 5.0.0.',
+      'The CLI accepts a `null` private state in `--input-ps` when that is the contract\'s initial private state.',
+      'Adds `Ledger.contractOperationVersionOf`.',
+    ],
+    artifacts: [
+      { name: 'NPM Package', url: 'https://www.npmjs.com/package/@midnightntwrk/compact-js/v/6.0.0' },
+      { name: 'GitHub release', url: 'https://github.com/midnightntwrk/compact-js/releases/tag/@midnightntwrk/compact-js@6.0.0' },
+    ],
+    link: '/relnotes/compact-js/compact-js-6-0-0',
+  },
+  {
+    version: '5.0.0',
+    status: 'UNSUPPORTED',
+    date: '2026-12-01',
+    summary: 'Moves to the new Platform JS package and adds checked functions that build transactions. Verifier key removal fails on ledger 9, so use 6.1.0.',
+    details: [
+      'Depends on `@midnightntwrk/platform-js` 4.0.0-rc.0 instead of `@midnight-ntwrk/platform-js` 3.0.0 (breaking).',
+      'Adds seven `Ledger` functions, such as `transactionFromParts` and `setIntentDustActions`, that report a part the ledger dropped.',
+      '`removeContractOperation` fails with `ContractConfigurationError` when the contract has no key for the circuit (breaking).',
+      'Known issue: on ledger 9, `removeContractOperation` fails for a contract that holds one key for the circuit, and the key stays. Fixed in 6.0.0.',
+      'No recompile: ledger 9 contracts stay on Compact toolchain 0.36 and Compact runtime 0.21.0.',
+    ],
+    artifacts: [
+      { name: 'NPM Package', url: 'https://www.npmjs.com/package/@midnightntwrk/compact-js/v/5.0.0' },
+      { name: 'GitHub release', url: 'https://github.com/midnightntwrk/compact-js/releases/tag/@midnightntwrk/compact-js@5.0.0' },
+    ],
+    link: '/relnotes/compact-js/compact-js-5-0-0',
+  },
+  {
+    version: '4.0.0',
+    status: 'UNSUPPORTED',
+    date: '2026-11-24',
+    summary: 'Moves the packages to the `@midnightntwrk` npm scope and removes `CompactRuntime.sampleSigningKey`. Use 6.1.0.',
+    details: [
+      'The library, Node.js, and CLI packages move to the `@midnightntwrk` scope (breaking).',
+      'The `@midnight-ntwrk/compact-js` packages stop at 3.0.2.',
+      'Removes `CompactRuntime.sampleSigningKey`; use `CompactRuntime.makeSampleSigningKey` (breaking).',
+      'The CLI adds `--signing-kind` and `--new-signing-kind` to set the signature scheme of a key.',
+      'The error for a signing key that Compact.js can\'t use no longer includes the key.',
+      'No recompile: ledger 9 contracts stay on Compact toolchain 0.36 and Compact runtime 0.21.0.',
+    ],
+    artifacts: [
+      { name: 'NPM Package', url: 'https://www.npmjs.com/package/@midnightntwrk/compact-js/v/4.0.0' },
+      { name: 'GitHub release', url: 'https://github.com/midnightntwrk/compact-js/releases/tag/@midnightntwrk/compact-js@4.0.0' },
+    ],
+    link: '/relnotes/compact-js/compact-js-4-0-0',
+  },
+  {
+    version: '3.0.2',
+    status: 'SUPPORTED',
     date: '2026-11-17',
     summary: 'Patch release in the 1.1 patch: builds the ledger 9 era against the final ledger 9.1.0.2 packages, used by Midnight.js 5.0.1.',
     details: [
@@ -34,7 +108,7 @@ const releases = [
   },
   {
     version: '3.0.0',
-    status: 'SUPPORTED',
+    status: 'UNSUPPORTED',
     date: '2026-11-05',
     summary: 'Major release for the ledger 9 network upgrade on Mainnet, used by Midnight.js 5.',
     details: [
@@ -54,7 +128,7 @@ const releases = [
   },
   {
     version: '2.5.3',
-    status: 'SUPPORTED',
+    status: 'UNSUPPORTED',
     date: '9 July 2026',
     summary: 'Maintenance release from the migrated midnight-sdk repository with a CommonJS exports fix.',
     details: [
@@ -71,7 +145,7 @@ const releases = [
   },
   {
     version: '2.5.0',
-    status: 'SUPPORTED',
+    status: 'UNSUPPORTED',
     date: '20 March 2026',
     summary: 'Compatibility and tooling update for Compact.js.',
     details: [
