@@ -69,7 +69,9 @@ Compilers `0.37.0` and `0.38.0` reject some circuits in four modules of version 
 
 The building blocks behind these circuits, such as `_approve` in `FungibleToken`, fail in the same way. OpenZeppelin's fix is in [pull request 1454](https://github.com/OpenZeppelin/compact-contracts/pull/1454), which is still open. It targets the `main` branch, so expect it in a later release and not in `0.4.1`.
 
-Until then, copy the library into your project and make the same change there. In the four modules, wrap the outer key of each nested map lookup in `disclose()`:
+Until then, most of these need only a `disclose()` in your own contract, on each argument that becomes an outer map key. Examples are `AccessControl_grantRole(disclose(roleId), account)` and `MultiToken_balanceOf(account, disclose(id))`. `transferFrom` in `MultiToken` needs it on both `fromAddress` and `id`. `AccessControl` compiles unchanged when the role ID is a constant, such as a `sealed` ledger field.
+
+Only the circuits keyed by the caller's own account need an edited copy of the library: `approve` in `FungibleToken`, and `setApprovalForAll` in `NonFungibleToken` and `MultiToken`. Copy the package folder into your project, point your imports at the copy, and wrap the outer key of each nested map lookup in `disclose()`:
 
 ```compact
 // Before
@@ -79,7 +81,9 @@ _allowances.lookup(canonOwner).insert(disclose(canonSpender), disclose(value));
 _allowances.lookup(disclose(canonOwner)).insert(disclose(canonSpender), disclose(value));
 ```
 
-The [commit in the pull request](https://github.com/OpenZeppelin/compact-contracts/commit/d045945a4b1c9b7eb496e69f2350ab63c193cac9) shows every line to change. An edited copy isn't the code that the auditors reviewed, so replace it with the fixed release when it is out.
+The [commit in the pull request](https://github.com/OpenZeppelin/compact-contracts/commit/d045945a4b1c9b7eb496e69f2350ab63c193cac9) shows every line to change. It is written against `main`, so it doesn't apply to `0.4.1` as a patch. Make the same edits by hand. They make nothing new public, because each key is already disclosed earlier on the same path, and the compiled circuits stay the same.
+
+An edited copy isn't the code that the auditors reviewed, so replace it with the fixed release when it is out. That release also moves to compiler `0.38.0`, so check the [compatibility matrix](/relnotes/support-matrix) before you switch.
 
 :::
 
