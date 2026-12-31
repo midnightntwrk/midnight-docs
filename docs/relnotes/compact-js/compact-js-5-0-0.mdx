@@ -1,0 +1,91 @@
+---
+SPDX-License-Identifier: Apache-2.0
+copyright: This file is part of midnight-docs. Copyright (C) Midnight Foundation. Licensed under the Apache License, Version 2.0 (the "License"); You may not use this file except in compliance with the License. You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2.0 Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations under the License.
+title: Compact.js 5.0.0 release notes
+description: Release notes for Compact.js 5.0.0, which moves to the new Platform JS package and adds checked functions that build transactions from their parts.
+displayed_sidebar: sidebar
+toc_max_heading_level: 2
+---
+
+- **Version**: 5.0.0
+- **Date**: 2026-12-01
+- **Environment**: Mainnet, Preview, Preprod
+
+---
+
+## High-level summary
+
+Compact.js 5.0.0 depends on Platform JS under its new name, `@midnightntwrk/platform-js`. It also adds functions that build and prove transactions and report a part that the ledger dropped. Ledger 9 contracts still use Compact toolchain 0.36 and Compact runtime 0.21.0, so you don't recompile for this release.
+
+:::warning[Don't remove verifier keys with this release]
+On ledger 9, `ContractExecutable.removeContractOperation` fails for a contract that holds one key for the circuit, as most contracts do. The key stays on the contract. Use [Compact.js 6.1.0](/relnotes/compact-js/compact-js-6-1-0) instead.
+:::
+
+Compact.js 6.1.0 replaces this release. No stable Midnight.js release depends on 5.0.0.
+
+---
+
+## Audience
+
+This release is relevant for developers who:
+
+- Use the Compact.js library or CLI package directly
+- Import Platform JS, or provide its `Configuration` layer to Compact.js
+- Build transactions from Compact.js results and Wallet SDK parts
+
+---
+
+## New features
+
+### Checked functions for building transactions
+
+The ledger package drops a part, such as an offer or DUST actions, when another copy of the ledger package created it. It gives no error. An intent that loses its DUST actions looks complete but doesn't pay its fee. This can happen in a DApp that loads one ledger copy through Compact.js and another through the Wallet SDK.
+
+The `Ledger` module has seven new functions that catch this on every ledger era:
+
+- `transactionFromParts`
+- `transactionFromPartsRandomized`
+- `proveTransaction`
+- `setTransactionGuaranteedOffer`
+- `setIntentDustActions`
+- `setIntentGuaranteedUnshieldedOffer`
+- `setIntentFallibleUnshieldedOffer`
+
+Each one returns an `Effect` that fails with `ContractRuntimeError` when the ledger drops a part. `proveTransaction` also fails if you pass a cost model from the Compact runtime instead of one from `Ledger.CostModel`.
+
+The four `set` functions change the transaction or intent that you pass in. `Transaction.addIntent` and `Transaction.addZswapOffer` can drop a part in the same way, and Compact.js has no checked version of them. Create every part with the `Ledger` classes from the Compact.js entry point that runs your contract.
+
+### List the operation versions of a ledger era
+
+`Ledger.contractOperationVersions()` returns the versions at which a ledger era can store a verifier key: `v3` and `v4` on ledger 9, and `v3` on ledger 8.
+
+---
+
+## Breaking changes
+
+### Platform JS moves to the `@midnightntwrk` scope
+
+Compact.js 5.0.0 depends on exactly `@midnightntwrk/platform-js` 4.0.0-rc.0, a release candidate. A `Configuration` layer built with `@midnight-ntwrk/platform-js` 3.0.0 no longer provides the `Keys` service that `ContractExecutable` needs, and TypeScript reports the missing requirement.
+
+Rename the package in `package.json` and in every import. To get the final Platform JS 4.0.0, move to Compact.js 6.1.0.
+
+### Removing a verifier key fails when the contract doesn't have one
+
+`ContractExecutable.removeContractOperation` now fails with `ContractConfigurationError` when the contract state has no operation for the circuit. Before 5.0.0, it built an update that removed nothing.
+
+---
+
+## Known issues
+
+- On ledger 9, `ContractExecutable.removeContractOperation` asks the ledger to remove the key at both `v3` and `v4`. The ledger rejects a removal at a version that the contract doesn't hold, so the maintenance transaction fails with the status `FailFallible` and the key stays. Compact.js 6.0.0 fixes this. See [compact-js#111](https://github.com/midnightntwrk/compact-js/issues/111).
+- The CLI's `circuit` command rejects a valid null `--input-ps`, so it can't run a contract whose initial private state is `null`. Compact.js 6.0.0 fixes this. See [compact-js#30](https://github.com/midnightntwrk/compact-js/issues/30).
+- The CLI's `deploy` and `circuit` commands write an empty `--output-ps` file when the contract's private state is `undefined`, and `circuit` then rejects that file as `--input-ps`. Write `null` in the file before you pass it back.
+- When a process loads two copies of Compact.js, a compiled contract made with one copy fails in the other with a `TypeError`. Install one copy. See [compact-js#28](https://github.com/midnightntwrk/compact-js/issues/28).
+
+---
+
+## Links and references
+
+- [GitHub release: @midnightntwrk/compact-js@5.0.0](https://github.com/midnightntwrk/compact-js/releases/tag/@midnightntwrk/compact-js@5.0.0)
+- [`@midnightntwrk/compact-js` on npm](https://www.npmjs.com/package/@midnightntwrk/compact-js/v/5.0.0)
+- [Compact.js 4.0.0 release notes](/relnotes/compact-js/compact-js-4-0-0)

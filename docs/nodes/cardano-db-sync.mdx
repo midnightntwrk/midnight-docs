@@ -19,7 +19,7 @@ This guide provides step-by-step instructions for setting up Cardano-db-sync for
 Before setting up Cardano-db-sync, ensure you have the following:
 
 * [Cardano node set up](./cardano-node) with a running node.
-* Sufficient resources (CPU, memory, and storage).
+* Sufficient resources. To run Cardano-db-sync and a Cardano node on one Mainnet machine, Cardano-db-sync 13.7.1.0 [asks for](https://github.com/IntersectMBO/cardano-db-sync/blob/13.7.1.0/Readme.md#system-requirements) at least 64 GB of RAM, 4 CPU cores, 60,000 IOPS, and 700 GB of disk, preferably SSD.
 
 ## Create PostgreSQL database
 
@@ -136,7 +136,16 @@ This section covers downloading and installing Cardano-db-sync binaries and conf
 
 :::important
 
-Use Cardano-db-sync [13.7.1.0](https://github.com/IntersectMBO/cardano-db-sync/releases/tag/13.7.1.0) together with Cardano-node [11.0.1](https://github.com/IntersectMBO/cardano-node/releases/tag/11.0.1). Because of the Van Rossem upgrade changes, the Cardano-db-sync database must be replayed against Cardano-node 11.0.1. Upgrading to this Cardano-db-sync version is not just a binary swap. The existing database needs to be replayed before it is usable.
+The version to use depends on the Cardano network:
+
+| Cardano network | Cardano-db-sync | Cardano-node |
+| --- | --- | --- |
+| Preprod and Mainnet | [13.7.1.0](https://github.com/IntersectMBO/cardano-db-sync/releases/tag/13.7.1.0) | [11.0.1](https://github.com/IntersectMBO/cardano-node/releases/tag/11.0.1) |
+| Preview | [preview-12](https://github.com/IntersectMBO/cardano-db-sync/releases/tag/preview-12) (pre-release) | [12.0.1](https://github.com/IntersectMBO/cardano-node/releases/tag/12.0.1) (pre-release) |
+
+**Preview**: Cardano Preview moved to the Dijkstra era on 28 December 2026. The `preview-12` release is built against Cardano-node 12.0.1. Don't use it on Mainnet. Its database schema may still change, and the Midnight node's queries [haven't been checked](https://github.com/midnightntwrk/midnight-node/issues/2477) against a final Cardano-db-sync release for Dijkstra yet. This is a known issue in node 2.2.0-rc.1.
+
+**Preprod and Mainnet**: Because of the Van Rossem upgrade changes, the Cardano-db-sync database must be replayed against Cardano-node 11.0.1. Upgrading to this Cardano-db-sync version is not just a binary swap. The existing database needs to be replayed before it is usable.
 
 :::
 
@@ -150,12 +159,30 @@ NETWORK="preprod"
 
 Download the Cardano-db-sync binaries and extract them into a temporary directory:
 
+<Tabs>
+<TabItem value="preprod-mainnet" label="Preprod and Mainnet">
+
 ```bash
 mkdir -p ~/tmp
 cd ~/tmp
 curl -L -O https://github.com/IntersectMBO/cardano-db-sync/releases/download/13.7.1.0/cardano-db-sync-13.7.1.0-linux.tar.gz
 tar -xzf cardano-db-sync-13.7.1.0-linux.tar.gz
 ```
+
+</TabItem>
+<TabItem value="preview" label="Preview">
+
+The files in the `preview-12` release carry the version number 13.9.0.1:
+
+```bash
+mkdir -p ~/tmp
+cd ~/tmp
+curl -L -O https://github.com/IntersectMBO/cardano-db-sync/releases/download/preview-12/cardano-db-sync-13.9.0.1-linux-amd64.tar.gz
+tar -xzf cardano-db-sync-13.9.0.1-linux-amd64.tar.gz
+```
+
+</TabItem>
+</Tabs>
 
 Move Cardano-db-sync binaries to the local bin directory:
 
@@ -178,6 +205,8 @@ Move the downloaded `db-sync` schema into the `~/cardano-data` directory:
 mkdir -p ~/cardano-data/
 sudo mv ~/tmp/schema ~/cardano-data/
 ```
+
+If you are upgrading from an older version, remove the old `~/cardano-data/schema` directory first. The `mv` command fails when that directory exists.
 
 Download the Cardano-db-sync `config.json` file:
 
@@ -294,6 +323,8 @@ cardano-db-sync \
 Cardano-db-sync might delay for 5-20 minutes while it initializes. This is normal and expected.
 :::
 
+The first sync from scratch takes hours on Preview, up to a day on Preprod, and about two days on Mainnet. These are the [Partner Chains estimates](https://github.com/midnightntwrk/midnight-node/blob/node-2.1.300/partner-chains/docs/intro.md#running-db-sync), and your hardware and network change them.
+
 Check the latest block height of the `cardano-db-sync`:
 
 ```bash
@@ -320,7 +351,7 @@ sync_percent
 (1 row)
 ```
 
-This means that the Cardano-db-sync is 45% synced. You need to wait for the sync percentage to reach at least 99% before running Cardano-db-sync.
+This means that the Cardano-db-sync is 45% synced. You need to wait for the sync percentage to reach at least 99% before you start your Midnight node.
 
 :::info
 Get more interesting SQL queries from the Cardano-db-sync repository: [https://github.com/IntersectMBO/cardano-db-sync/blob/master/doc/interesting-queries.md](https://github.com/IntersectMBO/cardano-db-sync/blob/master/doc/interesting-queries.md)
@@ -389,6 +420,44 @@ View live logs:
 ```bash
 # Follow Cardano-db-sync logs
 journalctl -u cardano-db-sync -f
+```
+
+## First node start on Mainnet
+
+The first time a Midnight node connects to your Cardano-db-sync database, it creates three indexes that it needs, one after the other: `idx_ma_tx_out_ident`, `idx_tx_out_address`, and `idx_ma_tx_out_id_ident`. The second one, a hash index on the `address` column of the `tx_out` table, is slow to build. On a full Mainnet database it can take [12 hours](https://github.com/ODATANO/NIGHTSYNC/blob/737bfa5c87f54a20ceafd75ac4f9b8edfa2d1e91/README.md), as one community operator reports, and longer on slower hardware. The node logs this line and then waits:
+
+```text
+Executing 'CREATE INDEX IF NOT EXISTS idx_tx_out_address ON tx_out USING hash (address)', this might take a long time
+```
+
+Let this index finish:
+
+* If you stop the node, PostgreSQL can keep building the index in the background. If PostgreSQL itself stops, or you cancel the build in PostgreSQL, PostgreSQL drops the unfinished index and the next node start begins it again.
+* If you stopped the node, wait until the progress query below returns no rows before you start it again. A node that starts during the build waits for it, then exits with `duplicate key value violates unique constraint "pg_class_relname_nsp_index"`. The next start finds the index and carries on.
+* While the index builds, Cardano-db-sync can't write new transaction outputs, so it falls behind. It catches up when the index is done.
+* Don't replace it with a B-tree index. Mainnet has [17 addresses that are too long for one](https://github.com/IntersectMBO/cardano-db-sync/issues/1157), so PostgreSQL can't build it.
+
+To see the progress, run this query. PostgreSQL first scans the table (`blocks_done`), then fills the index (`tuples_done`):
+
+```bash
+psql -h /var/run/postgresql -U midnight -d cexplorer -c "
+SELECT phase, blocks_done, blocks_total, tuples_done, tuples_total
+FROM pg_stat_progress_create_index;"
+```
+
+The query returns no rows when no index is being built. Later starts find the indexes and skip this step.
+
+If something interrupts the build of the third index, `idx_ma_tx_out_id_ident`, PostgreSQL keeps the unfinished index and marks it as invalid. The node checks only the name, so it never rebuilds it. When the progress query returns no rows, list the invalid indexes:
+
+```bash
+psql -h /var/run/postgresql -U midnight -d cexplorer -c "
+SELECT indexrelid::regclass FROM pg_index WHERE NOT indisvalid;"
+```
+
+If the list includes `idx_ma_tx_out_id_ident`, drop it and restart the node, which builds it again:
+
+```bash
+psql -h /var/run/postgresql -U midnight -d cexplorer -c "DROP INDEX CONCURRENTLY idx_ma_tx_out_id_ident;"
 ```
 
 ## Next steps
