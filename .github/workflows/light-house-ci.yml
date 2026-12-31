@@ -1,19 +1,14 @@
 name: Vercel Preview URL Lighthouse Audit
 
+# Run it by hand on a preview:
+#   gh workflow run light-house-ci.yml -f preview_url=pr-123-midnight-docs.vercel.app
 on:
-  workflow_call:
+  workflow_dispatch:
     inputs:
-      config-path:
-        required: false
-        type: string
       preview_url:
+        description: 'Preview host without https://, for example pr-123-midnight-docs.vercel.app'
         required: true
         type: string
-    secrets:
-      VERCEL_BYPASS_TOKEN:
-        required: false
-      SLACK_WEBHOOK_URL:
-        required: false
 
 permissions:
   contents: read
@@ -23,6 +18,14 @@ jobs:
     timeout-minutes: 30
     runs-on: ubuntu-latest
     steps:
+      - name: Validate inputs
+        env:
+          PREVIEW_URL: ${{ inputs.preview_url }}
+        run: |
+          # The audit sends the Vercel bypass token to this host.
+          [[ "$PREVIEW_URL" =~ ^pr-[0-9]+-midnight-docs\.vercel\.app$ ]] \
+            || { echo "::error::preview_url must look like pr-123-midnight-docs.vercel.app"; exit 1; }
+
       - run: echo "### Running Lighthouse audit... :rocket:" >> $GITHUB_STEP_SUMMARY
 
       - name: Locate runner Chrome
@@ -93,7 +96,7 @@ jobs:
             seo = formatResult((seo / results.length));
             const score = res => res >= 90 ? '🟢' : res >= 50 ? '🟠' : '🔴';
             let commentArray = [
-                `⚡️ Lighthouse Audit for PR`,
+                `⚡️ Lighthouse Audit`,
                 '| URL | Performance| Accessibility | Best practices | SEO | Report URL',
                 '| --- | --- | --- | --- | --- | --- |',
                 `| Overall | ${score(performance)} ${performance} | ${score(accessibility)} ${accessibility} | ${score(bestPractices)} ${bestPractices} | ${score(seo)} ${seo} | --- |`,
@@ -119,9 +122,8 @@ jobs:
           accessibility: ${{ steps.format_lighthouse_score.outputs.accessibility }}
           bestPractices: ${{ steps.format_lighthouse_score.outputs.bestPractices }}
           seo: ${{ steps.format_lighthouse_score.outputs.seo }}
-          pr_url: ${{ github.event.pull_request.html_url }}
+          preview_url: ${{ inputs.preview_url }}
           repo_name: ${{ github.repository }}
-          pr_number: ${{ github.event.pull_request.number }}
           slack_webhook_url: ${{ secrets.SLACK_WEBHOOK_URL }}
         run: |
           color() {
@@ -143,6 +145,6 @@ jobs:
 
           curl -X POST -H 'Content-type: application/json' \
           --data '{
-            "text": "Lighthouse audit completed for <'"$pr_url"'|PR #'"$pr_number"'> on '"$repo_name"'. \nOverall performance: '"$performance_color"' '"$performance"', \naccessibility: '"$accessibility_color"' '"$accessibility"', \nbest practices: '"$bestPractices_color"' '"$bestPractices"', \nSEO: '"$seo_color"' '"$seo"'."
+            "text": "Lighthouse audit completed for <https://'"$preview_url"'|'"$preview_url"'> on '"$repo_name"'. \nOverall performance: '"$performance_color"' '"$performance"', \naccessibility: '"$accessibility_color"' '"$accessibility"', \nbest practices: '"$bestPractices_color"' '"$bestPractices"', \nSEO: '"$seo_color"' '"$seo"'."
           }' \
           "$slack_webhook_url"
