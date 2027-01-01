@@ -6,7 +6,7 @@ We welcome your contributions to the Midnight network! By contributing, you'll p
 
 By signing off each commit, you certify that you have the right to submit the change under the project's license. Read the [Developer Certificate of Origin](https://developercertificate.org/) before signing off.
 
-Use `git commit -s` to add a `Signed-off-by` trailer with your name and email. To add your sign-off to the latest commit, run `git commit --amend --signoff`.
+Use `git commit -s` to add a `Signed-off-by` trailer with your name and email. If you forget and haven't pushed yet, run `git commit --amend --signoff`. If you've already pushed, don't amend the commit. Add a remediation commit instead, using the text in the DCO check's details.
 
 ## Get started
 
