@@ -65,7 +65,7 @@ const COMPONENTS = [
   { name: 'DApp Connector API', repo: 'midnightntwrk/midnight-dapp-connector-api', tag: /^v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)$/,                                      list: 'src/components/DynamicListDappConnectorAPI.js' },
   { name: 'Compact toolchain',  repo: 'midnightntwrk/compact',                     tag: /^compactc-v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)$/,                             list: 'src/components/DynamicListCompact.js' },
   { name: 'Compact devtools',   repo: 'midnightntwrk/compact',                     tag: /^compact-v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)$/,                              list: 'src/components/DynamicListCompactTools.js' },
-  { name: 'Compact JS',         repo: 'midnightntwrk/midnight-sdk',                tag: /^compact-js-v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)$/,                           list: 'src/components/DynamicListCompactJS.js', npm: '@midnight-ntwrk/compact-js' },
+  { name: 'Compact JS',         repo: 'midnightntwrk/compact-js',                  tag: /^@midnightntwrk\/compact-js@(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)$/,         list: 'src/components/DynamicListCompactJS.js', npm: '@midnightntwrk/compact-js' },
   { name: 'Wallet SDK',         repo: 'midnightntwrk/midnight-wallet',             tag: /^@midnight-?ntwrk\/wallet-sdk@(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)$/,   list: 'src/components/DynamicListWallet.js' },
 ];
 
