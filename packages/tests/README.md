@@ -3,9 +3,9 @@
 
 ## ![lighthouse](https://github.com/user-attachments/assets/1539ed67-4c0b-4292-b198-c263cf22cd24) Lighthouse Audit
 
-The pipeline for Lighthouse report generation is automatically generated via the [lighthouse pipeline](../../.github/workflows/light-house-ci.yml).
+To audit a preview, run the [Lighthouse workflow](../../.github/workflows/light-house-ci.yml) by hand: `gh workflow run light-house-ci.yml -f preview_url=pr-123-midnight-docs.vercel.app`.
 
-To configure the URLs on which it runs (on this branch) please update the [pipelines-urls.json file](pipelines-urls.json). Results and reports will be displayed in an automated comment, attached to the PR. The will also be available for download as an artifact in the Actions section.
+To configure the URLs on which it runs (on this branch) please update the [pipelines-urls.json file](pipelines-urls.json). Results are in the job summary, and the reports are attached to the run as an artifact.
 
 For repos with a password protection on preview deployments - a bypass token has been added via the `lighthouserc.js` config file - it needs to be generated via vercel and added as a secret to the repo for the tests to run successfully
 
@@ -51,12 +51,6 @@ To compare snapshots locally simply run `BASE_URL={preview-deploy-url OR site-ur
 
 When running locally - ensure you have updated your `.env` file with the appropriate `VERCEL_BYPASS_TOKEN` if preview deploy protection is enabled on the project's vercel deployment
 
-#### Pipeline
-
-Once you have made the appropriate changes to the code - simply commit your code and make a PR - the [Playwright pipeline](../../.github/workflows/playwright-visual-regression.yml) will automatically generate screenshots for the latest preview deploy and compare them to the ones in the repo. Results will be attached to the PR as a comment - reports will be available for download from there (if any differences are detected).
-
-For repos with a password protection on preview deployments - a bypass token has been added to the workflow - it needs to be generated via vercel and added as a secret to the repo for the tests to run successfully
-
 ### Updating snapshots
 
 If you wish to update the batch of snapshots to keep them up to date with the latest changes - you should run `BASE_URL={preview-deploy-url OR site-url} yarn playwright-snapshots:update` or `BASE_URL={preview-deploy-url OR site-url} pnpm run playwright-snapshots:update` depending on package manager (or `docker run -e BASE_URL=${preview-deploy-url OR site-url} -v $(pwd):/app playwright-tests --update` if you do not have the script in your package.json). This will generate a new batch of snapshots which will then be committed to the repo along with your PR changes.
@@ -67,4 +61,4 @@ When running locally - ensure you have updated your `.env` file with the appropr
 
 ## ![slack](https://github.com/user-attachments/assets/d7ecec42-d7de-4597-8be1-378a18f740e8) Slack notifications
 
-As part of this automated regression testing - both pipelines have been configured to send automated messages to a private slack channel for better visibility to the webdev team. In order for this to work a webhook has been added - linking both of the workflows to the correct channel - this is a secret variable specified as - `SLACK_WEBHOOK_URL` in both workflows - if not already present, you'll need to manually add a secret variable of the same name to your github repo - for its exact value or its addition please contact a member of the webdev team
+As part of this automated regression testing - the Lighthouse workflow sends a message to a private slack channel for better visibility to the webdev team. In order for this to work a webhook has been added - linking the workflow to the correct channel - this is a secret variable specified as - `SLACK_WEBHOOK_URL` in the workflow - if not already present, you'll need to manually add a secret variable of the same name to your github repo - for its exact value or its addition please contact a member of the webdev team
